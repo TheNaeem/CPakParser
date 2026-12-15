@@ -1,11 +1,14 @@
+module;
+
 #include "Core/Defines.h"
 #include "GameFileManagerConfig.h"
 #include "parallel_hashmap/phmap.h"
 #include <optional>
 #include <string>
 
-import CPakParser.Files.FileEntry;
-import CPakParser.Files.GameFileManager;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Core.GlobalContext;
+
 import CPakParser.Files.GameFilePath;
 import CPakParser.Map;
 import CPakParser.Paks.PakEntryLocation;

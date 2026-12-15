@@ -1,7 +1,11 @@
+module;
+
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 
-import CPakParser.Dataminer;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Dataminer;
+
 import CPakParser.Core.GlobalContext;
 import CPakParser.Compression.Oodle;
 import CPakParser.Logging;

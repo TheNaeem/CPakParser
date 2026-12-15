@@ -3,13 +3,12 @@ module;
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 
-module CPakParser.IOStore.GlobalTocData;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Core.GlobalContext;
 
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.OffsetAndLength;
-import CPakParser.IOStore.Reader;
 import CPakParser.IOStore.ScriptObjectEntry;
-import CPakParser.IOStore.Toc;
 import CPakParser.Names.MappedName;
 import CPakParser.Serialization.MemoryReader;
 

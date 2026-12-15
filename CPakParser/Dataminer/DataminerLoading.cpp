@@ -1,13 +1,16 @@
+module;
+
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 #include <future>
 
-import CPakParser.Dataminer;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Dataminer;
+
 import CPakParser.Core.GlobalContext;
 import CPakParser.Core;
 import CPakParser.Files.SerializableFile;
 import CPakParser.Logging;
-import CPakParser.Reflection.Mappings;
 
 bool Dataminer::LoadTypeMappings(std::string UsmapFilePath)
 {

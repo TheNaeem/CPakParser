@@ -1,7 +1,6 @@
 #include <string>
 
 import CPakParser.Files.GameFilePath;
-import CPakParser.Files.FileEntry;
 
 static const std::string BaseMountPoint("../../../");
 

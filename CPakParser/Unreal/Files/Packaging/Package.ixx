@@ -2,9 +2,10 @@ module;
 
 #include "Core/Defines.h"
 
-export module CPakParser.Package;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:Package;
 
-import CPakParser.Core.ForwardDeclarations;
+import :ForwardDeclarations;
 export import CPakParser.Core;
 
 export typedef TObjectPtr<class UPackage> UPackagePtr;
@@ -13,7 +14,7 @@ export class UPackage : public UObject
 {
 protected:
 
-	TWeakPtr<class GContext> Context;
+	TWeakPtr<GContext> Context;
 	std::vector<UObjectPtr> Exports;
 
 public:

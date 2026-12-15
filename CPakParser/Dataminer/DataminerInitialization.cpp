@@ -1,13 +1,16 @@
+module;
+
 #include "Core/Defines.h"
 #include "Misc/Multithreading/Lock.h"
 #include "parallel_hashmap/phmap.h"
 #include <filesystem>
 #include <future>
 
-import CPakParser.Dataminer;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Dataminer;
+
 import CPakParser.Logging;
 import CPakParser.Core.GlobalContext;
-import CPakParser.IOStore.GlobalTocData;
 
 Dataminer::Dataminer(const char* PaksFolderDir) :
 	PaksDirectory(PaksFolderDir),

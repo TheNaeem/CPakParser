@@ -4,7 +4,9 @@ module;
 
 export module CPakParser.Paks.PakFile;
 
-import CPakParser.Core.ForwardDeclarations;
+// CPakParser module ownership. No Unreal equivalent.
+import CPakParser.Core.GlobalContext;
+import CPakParser.Files.ExportState;
 import CPakParser.Paks.PakEntryLocation;
 import CPakParser.Paks.PakInfo;
 import CPakParser.Serialization.BorrowedArchive;
@@ -84,7 +86,8 @@ public:
 		return Readers.BorrowReader();
 	}
 
-	UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<class GContext> Context, class FExportState& ExportState) override
+	// CPakParser package interface. No Unreal equivalent.
+	UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState) override
 	{
 		return nullptr; // TODO:
 	}

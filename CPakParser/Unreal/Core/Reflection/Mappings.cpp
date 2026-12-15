@@ -1,10 +1,13 @@
+module;
+
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Core;
+
 import CPakParser.Map;
-import CPakParser.Reflection.Mappings;
 import CPakParser.Reflection.PropertyTypes;
-import CPakParser.Core;
 import CPakParser.Compression.Oodle;
 import CPakParser.Serialization.MemoryReader;
 import CPakParser.Serialization.FileReader;

@@ -3,9 +3,10 @@ module;
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 
-export module CPakParser.IOStore.Reader;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:IoStoreReader;
 
-import CPakParser.Core.ForwardDeclarations;
+import :ForwardDeclarations;
 import CPakParser.Encryption.AES;
 import CPakParser.IOStore.Container;
 import CPakParser.IOStore.DirectoryIndex;
@@ -13,9 +14,7 @@ import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.Map;
 
-export extern "C++"
-{
-class FIoStoreReader : public std::enable_shared_from_this<FIoStoreReader>
+export class FIoStoreReader : public std::enable_shared_from_this<FIoStoreReader>
 {
 public:
 
@@ -64,4 +63,3 @@ private:
 	TWeakPtr<FIoStoreToc> Toc;
 	std::mutex Lock;
 };
-}

@@ -1,17 +1,17 @@
+module;
+
 #include "Core/Defines.h"
 #include "Misc/Multithreading/Lock.h"
 #include "parallel_hashmap/phmap.h"
 #include <utility>
 
-import CPakParser.Files.FileEntry;
-import CPakParser.Core.GlobalContext;
-import CPakParser.Files.GameFileManager;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Core.GlobalContext;
+
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.Container;
 import CPakParser.IOStore.DirectoryIndex;
 import CPakParser.IOStore.OffsetAndLength;
-import CPakParser.IOStore.Reader;
-import CPakParser.IOStore.Toc;
 import CPakParser.Serialization.FileReader;
 import CPakParser.Serialization.MemoryReader;
 import CPakParser.Compression.Oodle;

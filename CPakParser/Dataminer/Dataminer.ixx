@@ -1,14 +1,14 @@
+module;
+
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 #include <future>
 #include <xlocinfo>
 
+// CPakParser module ownership. No Unreal equivalent.
 export module CPakParser.Dataminer;
 
-import CPakParser.Core.ForwardDeclarations;
-export import CPakParser.Package;
-export import CPakParser.Files.FileEntry;
-export import CPakParser.Files.GameFileManager;
+export import CPakParser.Core.GlobalContext;
 export import CPakParser.Files.GameFilePath;
 export import CPakParser.Files.SerializableFile;
 export import CPakParser.Misc.FGuid;
@@ -17,9 +17,7 @@ export import CPakParser.Files.ExportState;
 export import CPakParser.Map;
 import CPakParser.Paks.PakFile;
 
-export extern "C++"
-{
-class Dataminer
+export class Dataminer
 {
 public:
 
@@ -125,4 +123,3 @@ public:
 		return Ret ? std::optional<TObjectPtr<T>>(Ret) : std::nullopt;
 	}
 };
-}

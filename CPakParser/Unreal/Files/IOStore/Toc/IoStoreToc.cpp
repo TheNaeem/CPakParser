@@ -1,20 +1,21 @@
+module;
+
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 
-import CPakParser.Core.GlobalContext;
+// CPakParser module ownership. No Unreal equivalent.
+module CPakParser.Core.GlobalContext;
+
 import CPakParser.Encryption.AES;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.Container;
 import CPakParser.IOStore.OffsetAndLength;
-import CPakParser.IOStore.Reader;
-import CPakParser.IOStore.Toc;
 import CPakParser.IOStore.TocResource;
 import CPakParser.Package.Index;
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: package-store lookup.
 import CPakParser.Package.Id;
 import CPakParser.Misc.FGuid;
 import CPakParser.Logging;
-import CPakParser.Files.FileEntry;
 import CPakParser.Package.Flags;
 import CPakParser.Zen.Package;
 import CPakParser.Zen.Data;

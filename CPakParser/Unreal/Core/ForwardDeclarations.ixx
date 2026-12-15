@@ -1,11 +1,8 @@
-export module CPakParser.Core.ForwardDeclarations;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:ForwardDeclarations;
 
-// Match the global module attachment of these types' definitions.
-export extern "C++"
-{
-class FGameFileManager;
-class FIoStoreReader;
-class FIoStoreToc;
-class GContext;
-class Mappings;
-}
+export class GContext;
+export class FGameFileManager;
+export class FIoStoreReader;
+export class FIoStoreToc;
+export struct FFileEntryInfo;

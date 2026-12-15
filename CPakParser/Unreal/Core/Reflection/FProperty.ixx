@@ -4,8 +4,8 @@ module;
 
 export module CPakParser.Core:FProperty;
 
+// CPakParser module ownership. No Unreal equivalent.
 import :ArchiveDeclarations;
-import CPakParser.Core.ForwardDeclarations;
 import <string>;
 export import CPakParser.Reflection.PropertyValue;
 

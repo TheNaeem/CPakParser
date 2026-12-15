@@ -4,9 +4,9 @@ module;
 
 export module CPakParser.Core:UObject;
 
+// CPakParser module ownership. No Unreal equivalent.
 import :ArchiveDeclarations;
 import :FProperty;
-import CPakParser.Core.ForwardDeclarations;
 import <string>;
 import <vector>;
 export import CPakParser.Core.TObjectPtr;

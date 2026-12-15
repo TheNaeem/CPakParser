@@ -4,7 +4,8 @@ module;
 
 export module CPakParser.Zen.Package;
 
-export import CPakParser.Package;
+// CPakParser module ownership. No Unreal equivalent.
+export import CPakParser.Core.GlobalContext;
 export import CPakParser.Files.ExportState;
 import CPakParser.Core;
 import CPakParser.Zen.Data;

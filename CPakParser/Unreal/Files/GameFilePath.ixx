@@ -1,6 +1,6 @@
+// CPakParser module ownership. No Unreal equivalent.
 export module CPakParser.Files.GameFilePath;
 
-import CPakParser.Core.ForwardDeclarations;
 export import <string>;
 import <optional>;
 
@@ -8,7 +8,6 @@ export struct FGameFilePath
 {
 public:
 
-	friend class FGameFileManager;
 
 	FGameFilePath();
 	FGameFilePath(const char* FilePath);

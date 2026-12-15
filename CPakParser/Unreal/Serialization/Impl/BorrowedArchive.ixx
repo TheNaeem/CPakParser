@@ -2,7 +2,8 @@ export module CPakParser.Serialization.BorrowedArchive;
 
 import <vector>;
 import "Misc/Multithreading/Lock.h";
-import CPakParser.Files.DiskFile;
+// CPakParser module ownership. No Unreal equivalent.
+import CPakParser.Core.GlobalContext;
 export import CPakParser.Core;
 
 export class FBorrowedArchive final // TODO: how to implement this across Tocs and Paks

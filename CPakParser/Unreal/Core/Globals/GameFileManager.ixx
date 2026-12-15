@@ -4,9 +4,10 @@ module;
 #include "GameFileManagerConfig.h"
 #include "parallel_hashmap/phmap.h"
 
-export module CPakParser.Files.GameFileManager;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:GameFileManager;
 
-import CPakParser.Files.FileEntry;
+import :FileEntry;
 import CPakParser.Core;
 import CPakParser.Files.GameFilePath;
 import CPakParser.Map;
@@ -28,9 +29,7 @@ export typedef parallel_flat_hash_map<std::string, FPakDirectory> FDirectoryInde
 
 #endif
 
-export extern "C++"
-{
-class FGameFileManager // TODO: FDirectoryIterator, FGameFileViewer
+export class FGameFileManager // TODO: FDirectoryIterator, FGameFileViewer
 {
 public:
 
@@ -64,4 +63,3 @@ private:
 
 	FDirectoryIndex FileLibrary;
 };
-}

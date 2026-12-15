@@ -3,21 +3,20 @@ module;
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 
-export module CPakParser.IOStore.Toc;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:IoStoreToc;
 
-import CPakParser.Core.ForwardDeclarations;
+import :ForwardDeclarations;
 import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.Encryption.AES;
 import CPakParser.Files.ExportState;
-import CPakParser.Files.FileEntry;
+import :FileEntry;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.TocResource;
 import CPakParser.Map;
-import CPakParser.Package;
+import :Package;
 
-export extern "C++"
-{
-class FIoStoreToc : public IDiskFile
+export class FIoStoreToc : public IDiskFile
 {
 public:
 
@@ -44,4 +43,3 @@ private:
 	TSharedPtr<FIoStoreReader> Reader;
 	TMap<FIoChunkId, int32_t> ChunkIdToIndex;
 };
-}

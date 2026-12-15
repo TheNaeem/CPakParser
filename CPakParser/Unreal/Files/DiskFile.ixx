@@ -2,19 +2,21 @@ module;
 
 #include "Core/Defines.h"
 
-export module CPakParser.Files.DiskFile;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:DiskFile;
 
 import CPakParser.Core;
-import CPakParser.Core.ForwardDeclarations;
+import CPakParser.Files.ExportState;
+import :ForwardDeclarations;
 import <string>;
 import <vector>;
-import CPakParser.Package;
+import :Package;
 
 export class IDiskFile
 {
 public:
 
 	virtual std::string GetDiskPath() = 0;
-	virtual std::vector<uint8_t> ReadEntry(struct FFileEntryInfo& Entry) = 0;
-	virtual UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<class GContext> Context, class FExportState& ExportState) = 0;
+	virtual std::vector<uint8_t> ReadEntry(FFileEntryInfo& Entry) = 0;
+	virtual UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState) = 0;
 };

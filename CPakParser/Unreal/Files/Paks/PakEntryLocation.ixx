@@ -4,7 +4,8 @@ module;
 
 export module CPakParser.Paks.PakEntryLocation;
 
-export import CPakParser.Files.FileEntry;
+// CPakParser module ownership. No Unreal equivalent.
+export import CPakParser.Core.GlobalContext;
 
 export struct FPakEntryLocation : public FFileEntryInfo
 {

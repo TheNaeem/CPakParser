@@ -2,9 +2,10 @@ module;
 
 #include "Core/Defines.h"
 
-export module CPakParser.Files.FileEntry;
+// CPakParser module ownership. No Unreal equivalent.
+export module CPakParser.Core.GlobalContext:FileEntry;
 
-export import CPakParser.Files.DiskFile;
+export import :DiskFile;
 import CPakParser.Core;
 import CPakParser.Serialization.MemoryReader;
 
