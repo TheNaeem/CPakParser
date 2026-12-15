@@ -1,7 +1,7 @@
 export module CPakParser.Versions.EngineVersion;
 
 import <string>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FEngineVersionBase
 {

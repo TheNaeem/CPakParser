@@ -2,51 +2,52 @@ module;
 
 #include "Core/Defines.h"
 
-export module CPakParser.Serialization.FArchive;
+export module CPakParser.Core:FArchive;
 
+import :ArchiveDeclarations;
+import :UObject;
 import <string>;
 import <vector>;
 
+import CPakParser.Core.FName;
+import CPakParser.Misc.FGuid;
 import CPakParser.Versions.PackageFileVersion;
-import CPakParser.Core.UObject;
 
 export class FArchive
 {
 private:
-
 	bool ArIsFilterEditorOnly = false;
 	bool bUseUnversionedProperties = false;
 	FPackageFileVersion Version;
-	class FCustomVersionContainer* CustomVersions = nullptr; // gotta use a raw ptr cause of forward decl :/
+	FCustomVersionContainer *CustomVersions = nullptr;
 
 public:
-
 	virtual ~FArchive();
 
-	virtual void Serialize(void* V, int64_t Length) { }
+	virtual void Serialize(void *V, int64_t Length) {}
 
-	virtual FArchive& operator<<(UObjectPtr& Value)
+	virtual FArchive &operator<<(UObjectPtr &Value)
 	{
 		return *this;
 	}
 
-	inline FArchive& operator<<(UClassPtr& Value)
+	inline FArchive &operator<<(UClassPtr &Value)
 	{
-		return *this << reinterpret_cast<UObjectPtr&>(Value);
+		return *this << reinterpret_cast<UObjectPtr &>(Value);
 	}
 
-	inline FArchive& operator<<(UStructPtr& Value)
+	inline FArchive &operator<<(UStructPtr &Value)
 	{
-		return *this << reinterpret_cast<UObjectPtr&>(Value);
+		return *this << reinterpret_cast<UObjectPtr &>(Value);
 	}
 
-	virtual FArchive& operator<<(class FName& Value)
+	virtual FArchive &operator<<(FName &Value)
 	{
 		return *this;
 	}
 
-	template<class T1, class T2>
-	friend FArchive& operator<<(FArchive& Ar, std::pair<T1, T2>& InPair)
+	template <class T1, class T2>
+	friend FArchive &operator<<(FArchive &Ar, std::pair<T1, T2> &InPair)
 	{
 		Ar << InPair.first;
 		Ar << InPair.second;
@@ -54,8 +55,8 @@ public:
 		return Ar;
 	}
 
-	template<typename T>
-	friend FArchive& operator<<(FArchive& Ar, std::vector<T>& InArray)
+	template <typename T>
+	friend FArchive &operator<<(FArchive &Ar, std::vector<T> &InArray)
 	{
 		if constexpr (sizeof(T) == 1 || TCanBulkSerialize<T>::Value)
 		{
@@ -79,8 +80,8 @@ public:
 		return Ar;
 	}
 
-	template<typename T>
-	__forceinline FArchive& BulkSerializeArray(std::vector<T>& InArray)
+	template <typename T>
+	__forceinline FArchive &BulkSerializeArray(std::vector<T> &InArray)
 	{
 		int32_t ArrayNum;
 		*this << ArrayNum;
@@ -94,8 +95,8 @@ public:
 		return BulkSerializeArray(InArray, ArrayNum);
 	}
 
-	template<typename T>
-	FArchive& BulkSerializeArray(std::vector<T>& InArray, int32_t Count)
+	template <typename T>
+	FArchive &BulkSerializeArray(std::vector<T> &InArray, int32_t Count)
 	{
 		InArray.resize(Count);
 
@@ -104,28 +105,28 @@ public:
 		return *this;
 	}
 
-	template<typename T>
-	__forceinline void BulkSerialize(void* V) // the idea here is to save time by reducing the amount of serialization operations done, but a few conditions have to be met before using this. i would just avoid this for now
+	template <typename T>
+	__forceinline void BulkSerialize(void *V) // the idea here is to save time by reducing the amount of serialization operations done, but a few conditions have to be met before using this. i would just avoid this for now
 	{
 		Serialize(V, sizeof(T));
 	}
 
-	friend FArchive& operator<<(FArchive& Ar, std::string& InString);
-	friend FArchive& operator<<(FArchive& Ar, int32_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, uint32_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, uint64_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, int64_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, uint8_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, int8_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, uint16_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, float& InNum);
-	friend FArchive& operator<<(FArchive& Ar, double& InNum);
-	friend FArchive& operator<<(FArchive& Ar, int16_t& InNum);
-	friend FArchive& operator<<(FArchive& Ar, bool& InBool);
+	friend FArchive &operator<<(FArchive &Ar, std::string &InString);
+	friend FArchive &operator<<(FArchive &Ar, int32_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, uint32_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, uint64_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, int64_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, uint8_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, int8_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, uint16_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, float &InNum);
+	friend FArchive &operator<<(FArchive &Ar, double &InNum);
+	friend FArchive &operator<<(FArchive &Ar, int16_t &InNum);
+	friend FArchive &operator<<(FArchive &Ar, bool &InBool);
 
-	virtual void Seek(int64_t InPos) { }
+	virtual void Seek(int64_t InPos) {}
 
-	virtual void* Data() { return nullptr; }
+	virtual void *Data() { return nullptr; }
 
 	__forceinline void SeekCur(int64_t InAdvanceCount)
 	{
@@ -146,6 +147,27 @@ public:
 	virtual int64_t TotalSize()
 	{
 		return INDEX_NONE;
+	}
+
+	bool CanRead(int64_t Bytes)
+	{
+		auto Offset = Tell();
+		return Offset >= 0 && Bytes >= 0 && Bytes <= TotalSize() - Offset;
+	}
+
+	bool ReadString(std::string& Value);
+
+	template<typename T>
+	bool ReadBulkArray(std::vector<T>& Values)
+	{
+		int32_t Count = 0;
+		if (!CanRead(sizeof(Count)))
+			return false;
+		*this << Count;
+		if (Count < 0 || !CanRead(int64_t(Count) * int64_t(sizeof(T))))
+			return false;
+		BulkSerializeArray(Values, Count);
+		return true;
 	}
 
 	__forceinline bool UseUnversionedPropertySerialization()
@@ -178,10 +200,20 @@ public:
 		Version = InVersion;
 	}
 
-	const class FCustomVersionContainer& GetCustomVersions();
+	const FCustomVersionContainer &GetCustomVersions();
 
-	int32_t CustomVer(const struct FGuid& Key);
+	int32_t CustomVer(const FGuid &Key);
 };
 
 export typedef TUniquePtr<FArchive> FUniqueAr;
 export typedef TSharedPtr<FArchive> FSharedAr;
+
+export inline FArchive& operator<<(FArchive& Ar, FGuid& Value)
+{
+	Ar.Serialize(&Value.A, sizeof(FGuid));
+	return Ar;
+}
+
+export FArchive& operator<<(FArchive& Ar, FPackageFileVersion& Version);
+export bool LoadNameBatch(FArchive& Ar, std::vector<std::string>& OutNames);
+export std::vector<std::string> LoadNameBatch(FArchive& Ar);

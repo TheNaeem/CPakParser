@@ -1,7 +1,7 @@
 export module CPakParser.AI.Navigation;
 
 import <cstdint>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export struct FNavAgentSelector
 {

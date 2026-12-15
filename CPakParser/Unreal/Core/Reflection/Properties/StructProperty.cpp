@@ -1,9 +1,13 @@
+module;
+
 #include "Core/Defines.h"
-#include "Misc/Hashing/Map.h"
+#include "parallel_hashmap/phmap.h"
 #include <functional>
 
+module CPakParser.Core;
+
 import CPakParser.Logging;
-import CPakParser.Core.UObject;
+import CPakParser.Map;
 import CPakParser.Reflection.PropertyValue;
 import CPakParser.Reflection.StructProperty;
 import CPakParser.Misc.FGuid;
@@ -12,7 +16,6 @@ import CPakParser.Math.FBox;
 import CPakParser.Structs.DateTime;
 import CPakParser.Math.Color;
 import CPakParser.Structs.GameplayTagContainer;
-import CPakParser.Serialization.FArchive;
 import CPakParser.Materials.Expression;
 import CPakParser.Math.FrameNumber;
 import CPakParser.AI.Navigation;

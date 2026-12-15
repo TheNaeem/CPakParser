@@ -4,10 +4,13 @@ module;
 
 export module CPakParser.Paks.PakFile;
 
+import CPakParser.Core.ForwardDeclarations;
 import CPakParser.Paks.PakEntryLocation;
 import CPakParser.Paks.PakInfo;
 import CPakParser.Serialization.BorrowedArchive;
 import CPakParser.Paks.PakEntry;
+import CPakParser.Hashing.ShaHash;
+import CPakParser.Encryption.AES;
 
 import <vector>;
 import <mutex>;
@@ -25,12 +28,14 @@ public:
 	};
 
 	bool Initialize(bool bLoadIndex);
+	bool LoadIndex();
 
 private:
 
-	bool LoadIndex(class FArchive& Reader);
-	bool LoadIndexInternal(class FArchive& Reader);
-	bool TryDecryptIndex(std::vector<uint8_t>& Data);
+	bool LoadIndex(FArchive& Reader);
+	bool LoadIndexInternal(FArchive& Reader);
+	bool ReadIndex(FArchive& Reader, int64_t Offset, int64_t Size, const FIoEncryptionIV& IV, const FSHAHash& Hash, std::vector<uint8_t>& Data);
+	bool LoadFlatDirectoryIndex(std::vector<uint8_t>& Data);
 	FPakEntry CreateEntry(FPakEntryLocation& Location);
 
 	std::string PakFilePath; // TODO: what do i need?
@@ -79,7 +84,7 @@ public:
 		return Readers.BorrowReader();
 	}
 
-	UPackagePtr CreatePackage(class FArchive& Ar, TSharedPtr<class GContext> Context, class FExportState& ExportState) override
+	UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<class GContext> Context, class FExportState& ExportState) override
 	{
 		return nullptr; // TODO:
 	}

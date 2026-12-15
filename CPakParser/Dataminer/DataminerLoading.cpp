@@ -1,11 +1,13 @@
-#include "Dataminer.h"
+#include "Core/Defines.h"
+#include "parallel_hashmap/phmap.h"
+#include <future>
 
-#include "Core/Globals/GlobalContext.h"
-#include "Core/Reflection/Mappings.h"
-
-import CPakParser.Serialization.FArchive;
+import CPakParser.Dataminer;
+import CPakParser.Core.GlobalContext;
+import CPakParser.Core;
 import CPakParser.Files.SerializableFile;
 import CPakParser.Logging;
+import CPakParser.Reflection.Mappings;
 
 bool Dataminer::LoadTypeMappings(std::string UsmapFilePath)
 {

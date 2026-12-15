@@ -1,7 +1,7 @@
 export module CPakParser.Paths.SoftObjectPath;
 
 import CPakParser.Paths.TopLevelAssetPath;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FSoftObjectPath // TODO: context weak ptr
 {

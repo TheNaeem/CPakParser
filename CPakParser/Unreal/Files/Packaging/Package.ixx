@@ -4,7 +4,8 @@ module;
 
 export module CPakParser.Package;
 
-export import CPakParser.Core.UObject;
+import CPakParser.Core.ForwardDeclarations;
+export import CPakParser.Core;
 
 export typedef TObjectPtr<class UPackage> UPackagePtr;
 

@@ -1,5 +1,4 @@
-import CPakParser.Core.UObject;
-import CPakParser.Serialization.FArchive;
+module CPakParser.Core;
 
 void UObject::Serialize(FArchive& Ar)
 {

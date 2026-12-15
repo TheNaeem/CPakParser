@@ -1,7 +1,7 @@
 export module CPakParser.Paths.TopLevelAssetPath;
 
 export import CPakParser.Core.FName;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FTopLevelAssetPath
 {

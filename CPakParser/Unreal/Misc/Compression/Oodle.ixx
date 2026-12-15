@@ -23,6 +23,6 @@ export namespace Oodle
 	inline OodleDecompressFunc OodleLZ_Decompress;
 
 	void LoadDLL(const char* DllPath);
-	void Decompress(const void* compressedData, intptr_t compressedSize, void* outDecompressedData, intptr_t decompressedSize);
+	bool Decompress(const void* compressedData, intptr_t compressedSize, void* outDecompressedData, intptr_t decompressedSize);
 	int64_t GetMaximumCompressedSize(int64_t InUncompressedSize);
 };

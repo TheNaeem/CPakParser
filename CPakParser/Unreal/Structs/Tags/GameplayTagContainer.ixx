@@ -2,7 +2,7 @@ export module CPakParser.Structs.GameplayTagContainer;
 
 export import CPakParser.Structs.GameplayTag;
 import <vector>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Logging;
 
 export class FGameplayTagContainer

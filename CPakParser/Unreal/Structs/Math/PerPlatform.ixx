@@ -1,6 +1,6 @@
 export module CPakParser.Math.PerPlatform;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export template<typename _StructType, typename _ValueType>
 struct TPerPlatformProperty

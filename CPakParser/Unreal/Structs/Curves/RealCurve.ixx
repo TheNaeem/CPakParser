@@ -3,7 +3,7 @@ module;
 #include "Core/Defines.h"
 
 export module CPakParser.Curves.RealCurve;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export enum ERichCurveInterpMode : uint8_t
 {

@@ -1,8 +1,9 @@
 #include <algorithm>
+#include <cctype>
 
 import CPakParser.Package.Id;
 import CPakParser.Hashing.CityHash;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 FPackageId::FPackageId(std::string Name)
 {

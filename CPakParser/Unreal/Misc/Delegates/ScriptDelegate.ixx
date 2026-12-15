@@ -1,8 +1,7 @@
 export module CPakParser.Delegates.ScriptDelegate;
 
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 import CPakParser.Core.FName;
-import CPakParser.Serialization.FArchive;
 
 export class FScriptDelegate
 {

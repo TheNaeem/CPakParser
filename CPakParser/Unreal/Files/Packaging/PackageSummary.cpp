@@ -1,7 +1,7 @@
 #include "Core/Defines.h"
 
 import CPakParser.Package.FileSummary;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Compression;
 import CPakParser.Package.Flags;
 import CPakParser.Logging;

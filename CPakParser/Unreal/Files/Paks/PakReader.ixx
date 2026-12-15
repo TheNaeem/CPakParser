@@ -1,13 +1,19 @@
-#pragma once
+module;
 
 #include "Core/Defines.h"
-#include "Misc/Encryption/EncryptionKeyManager.h"
+#include <stdexcept>
 
+export module CPakParser.Paks.PakReader;
+
+import CPakParser.Encryption.AES;
+import CPakParser.Encryption.EncryptionKeyManager;
+import CPakParser.Misc.FGuid;
 import CPakParser.Paks.PakEntry;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Paks.PakFile;
+import CPakParser.Paks.PakInfo;
 
-class FPakNoEncryption
+export class FPakNoEncryption
 {
 public:
 	enum
@@ -20,12 +26,12 @@ public:
 		return Size;
 	}
 
-	static __forceinline void DecryptBlock(void* Data, int64_t Size, const FGuid& EncryptionKeyGuid, FEncryptionKeyManager& KeyManager)
+	static __forceinline void DecryptBlock(uint8_t*, int64_t, const FPakInfo&, FEncryptionKeyManager&, const FIoEncryptionIV&, int64_t)
 	{
 	}
 };
 
-class FPakSimpleEncryption
+export class FPakSimpleEncryption
 {
 public:
 
@@ -39,17 +45,17 @@ public:
 		return Align(Size, Alignment);
 	}
 
-	static __forceinline void DecryptBlock(uint8_t* Data, int64_t Size, const FGuid& EncryptionKeyGuid, FEncryptionKeyManager& KeyManager)
+	static __forceinline void DecryptBlock(uint8_t* Data, int64_t Size, const FPakInfo& Info, FEncryptionKeyManager& KeyManager, const FIoEncryptionIV& IV, int64_t Offset)
 	{
 		FAESKey Key;
-		if (KeyManager.GetKey(EncryptionKeyGuid, Key) && Key.IsValid())
+		if (Size && (!KeyManager.GetKey(Info.EncryptionKeyGuid, Key) || !Key.DecryptData(Data, Size, Info.EncryptionMethod, &IV, Offset)))
 		{
-			Key.DecryptData(Data, Size);
+			throw std::runtime_error("Could not decrypt PAK entry");
 		}
 	}
 };
 
-template <typename Encryption = FPakNoEncryption>
+export template <typename Encryption = FPakNoEncryption>
 class FPakReader : public FArchive
 {
 	FEncryptionKeyManager& KeyManager;

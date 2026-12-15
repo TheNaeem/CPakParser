@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>
+
 #ifdef CPAKPARSERDLL_EXPORTS
 #define CPAKPARSERDLL_API __declspec(dllexport)
 #else
@@ -7,7 +9,9 @@
 #endif
 
 #ifdef __cplusplus
-#include "Dataminer/Dataminer.h"
+#include "Dataminer/VersionConstants.h"
+
+import CPakParser.Dataminer;
 
 extern "C" {
 #else

@@ -1,7 +1,7 @@
 export module CPakParser.Delegates.MulticastScriptDelegate;
 
 export import CPakParser.Delegates.ScriptDelegate;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <vector>;
 
 export class FMulticastScriptDelegate

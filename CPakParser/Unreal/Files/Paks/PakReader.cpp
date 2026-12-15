@@ -1,9 +1,16 @@
-#include "PakReader.h"
+module;
 
 #include "Core/Defines.h"
 #include <future>
 
+module CPakParser.Paks.PakReader;
+
 import CPakParser.Compression;
+import CPakParser.Encryption.EncryptionKeyManager;
+import CPakParser.Misc.FGuid;
+import CPakParser.Paks.PakEntry;
+import CPakParser.Paks.PakFile;
+import CPakParser.Paks.PakInfo;
 
 // TODO: 
 /*
@@ -152,7 +159,7 @@ void FPakReader<T>::Seek(int64_t InPos)
 template <typename Encryption>
 void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 {
-	FGuid EncryptionKeyGuid = Pak->GetInfo().EncryptionKeyGuid;
+	const auto& Info = Pak->GetInfo();
 	const constexpr int64_t Alignment = (int64_t)Encryption::Alignment;
 	const constexpr int64_t AlignmentMask = ~(Alignment - 1);
 	uint8_t TempBuffer[Alignment];
@@ -168,7 +175,7 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 		Reader->Seek(OffsetToFile + Start);
 		Reader->Serialize(TempBuffer, Alignment);
 
-		Encryption::DecryptBlock(TempBuffer, Alignment, EncryptionKeyGuid, KeyManager);
+		Encryption::DecryptBlock(TempBuffer, Alignment, Info, KeyManager, Entry.EncryptionIV, Start);
 		memcpyfst(V, TempBuffer + Offset, CopySize);
 
 		V = (void*)((uint8_t*)V + CopySize);
@@ -182,14 +189,14 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 
 	int64_t CopySize = Length & AlignmentMask;
 	Reader->Serialize(V, CopySize);
-	Encryption::DecryptBlock(static_cast<uint8_t*>(V), CopySize, EncryptionKeyGuid, KeyManager);
+	Encryption::DecryptBlock(static_cast<uint8_t*>(V), CopySize, Info, KeyManager, Entry.EncryptionIV, ReadPos);
 	Length -= CopySize;
 	V = (void*)((uint8_t*)V + CopySize);
 
 	if (Length > 0)
 	{
 		Reader->Serialize(TempBuffer, Alignment);
-		Encryption::DecryptBlock(TempBuffer, Alignment, EncryptionKeyGuid, KeyManager);
+		Encryption::DecryptBlock(TempBuffer, Alignment, Info, KeyManager, Entry.EncryptionIV, ReadPos + CopySize);
 		memcpyfst(V, TempBuffer, Length);
 	}
 }
@@ -198,20 +205,20 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 template <typename Encryption>
 void FPakReader<Encryption>::SerializeInternalCompressed(void* V, int64_t Length)
 {
-	static auto DoDecompression = [&KeyManager = KeyManager](
+	auto DoDecompression = [this](
 		const std::string CompressionFormat,
 		uint8_t* CompressedBuffer,
 		int32_t CompressedSize,
 		uint8_t* DecompressedBuffer,
 		int32_t DecompressedSize,
-		FGuid KeyGuid,
+		int64_t EncryptionOffset,
 		int64_t	CopyOffset,
 		int64_t CopyLength,
 		void* CopyOut)
 	{
 		int64_t EncryptedSize = Encryption::AlignReadRequest(CompressedSize);
 
-		Encryption::DecryptBlock(CompressedBuffer, EncryptedSize, KeyGuid, KeyManager);
+		Encryption::DecryptBlock(CompressedBuffer, EncryptedSize, Pak->GetInfo(), KeyManager, Entry.EncryptionIV, EncryptionOffset);
 		FCompression::DecompressMemory(CompressionFormat, DecompressedBuffer, DecompressedSize, CompressedBuffer, CompressedSize);
 
 		if (CopyOut)
@@ -249,7 +256,7 @@ void FPakReader<Encryption>::SerializeInternalCompressed(void* V, int64_t Length
 		int64_t ReadSize = Encryption::AlignReadRequest(CompressedBlockSize);
 		int64_t WriteSize = std::min(UncompressedBlockSize - DirectCopyStart, Length);
 
-		static auto NextIteration = [&]()
+		auto NextIteration = [&]()
 		{
 			V = (void*)((uint8_t*)V + WriteSize);
 			Length -= WriteSize;
@@ -270,16 +277,15 @@ void FPakReader<Encryption>::SerializeInternalCompressed(void* V, int64_t Length
 			continue;
 		}
 
-		PakReader->Seek(Block.CompressedStart + (Pak->GetInfo().HasRelativeCompressedChunkOffsets() ? Entry.Offset : 0));
+		auto BlockOffset = Block.CompressedStart + (Pak->GetInfo().HasRelativeCompressedChunkOffsets() ? Entry.Offset : 0);
+		PakReader->Seek(BlockOffset);
 		PakReader->Serialize(WorkingBuffers[CompressionBlockIndex & 1], ReadSize);
 
 		if (bIsDecompressing)
 		{
-			DecompressionTask.wait();
+			DecompressionTask.get();
 			bIsDecompressing = false;
 		}
-
-		auto Guid = Pak->GetInfo().EncryptionKeyGuid;
 
 		bool bCopy = DirectCopyStart != 0 || Length < CompressionBlockSize;
 
@@ -292,20 +298,17 @@ void FPakReader<Encryption>::SerializeInternalCompressed(void* V, int64_t Length
 			CompressedBlockSize,
 			bCopy ? ScratchSpace->TempBuffer.get() : static_cast<uint8_t*>(V),
 			UncompressedBlockSize,
-			Guid,
+			BlockOffset - OffsetToFile,
 			DirectCopyStart,
 			WriteSize,
 			bCopy ? V : nullptr);
-
-		if (Length == WriteSize)
-			DecompressionTask.wait();
 
 		bIsDecompressing = true;
 		NextIteration();
 	}
 
 	if (bIsDecompressing)
-		DecompressionTask.wait();
+		DecompressionTask.get();
 }
 
 template <typename T>

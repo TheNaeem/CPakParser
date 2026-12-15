@@ -1,14 +1,53 @@
+module;
+
 #include "Core/Defines.h"
 #include <string>
 
-import CPakParser.Serialization.FArchive;
-import CPakParser.Versioning.CustomVersion;
+module CPakParser.Core;
+
 import CPakParser.Misc.FGuid;
+import CPakParser.Versions.PackageFileVersion;
 
 FArchive::~FArchive()
 {
 	if (CustomVersions)
 		delete CustomVersions;
+}
+
+FArchive& operator<<(FArchive& Ar, FPackageFileVersion& Version)
+{
+	Ar.Serialize(&Version.FileVersionUE4, sizeof(__int32) * 2);
+
+	return Ar;
+}
+
+bool FArchive::ReadString(std::string& Value)
+{
+	int32_t Count = 0;
+	if (!CanRead(sizeof(Count)))
+		return false;
+	*this << Count;
+	const auto Length = Count < 0 ? -int64_t(Count) : Count;
+	if (!CanRead(Length * (Count < 0 ? sizeof(wchar_t) : 1)))
+		return false;
+	Value.clear();
+	if (Count < 0)
+	{
+		std::wstring Wide(Length, L'\0');
+		Serialize(Wide.data(), Length * sizeof(wchar_t));
+		if (Wide.back() != L'\0')
+			return false;
+		Value.assign(Wide.begin(), Wide.end() - 1);
+	}
+	else if (Count > 0)
+	{
+		Value.resize(Length);
+		Serialize(Value.data(), Length);
+		if (Value.back() != '\0')
+			return false;
+		Value.pop_back();
+	}
+	return true;
 }
 
 FArchive& operator<<(FArchive& Ar, std::string& InString)

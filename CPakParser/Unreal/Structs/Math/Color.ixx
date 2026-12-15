@@ -1,6 +1,6 @@
 export module CPakParser.Math.Color;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <algorithm>;
 import CPakParser.MathUtil;
 

@@ -1,6 +1,13 @@
-#include "EncryptionKeyManager.h"
+module;
 
 #include "../Multithreading/Lock.h"
+#include "parallel_hashmap/phmap.h"
+
+module CPakParser.Encryption.EncryptionKeyManager;
+
+import CPakParser.Encryption.AES;
+import CPakParser.Map;
+import CPakParser.Misc.FGuid;
 
 void FEncryptionKeyManager::AddKey(const FGuid& InGuid, const FAESKey InKey)
 {
@@ -24,6 +31,7 @@ bool FEncryptionKeyManager::GetKey(const FGuid& InGuid, FAESKey& OutKey)
 
 bool const FEncryptionKeyManager::HasKey(const FGuid& InGuid)
 {
+	SCOPE_LOCK(CriticalSection);
 	return Keys.contains(InGuid);
 }
 

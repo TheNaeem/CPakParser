@@ -1,8 +1,10 @@
+module;
+
 #include <span>
+#include <string>
 #include <vector>
 
-import CPakParser.Core.FName;
-import CPakParser.Serialization.FArchive;
+module CPakParser.Core;
 
 struct FSerializedNameHeader
 {
@@ -40,20 +42,26 @@ struct FNameBatchLoader
 
 	bool Read(FArchive& Ar)
 	{
+		const auto End = Ar.TotalSize();
 		uint32_t Num = 0;
+		if (End >= 0 && End - Ar.Tell() < int64_t(sizeof(Num)))
+			return false;
 		Ar << Num;
 
-		if (!Num) return false;
+		if (!Num) return true;
 
 		uint32_t NumStringBytes = 0;
+		if (End >= 0 && End - Ar.Tell() < int64_t(sizeof(NumStringBytes) + sizeof(uint64_t)))
+			return false;
 		Ar << NumStringBytes;
+		Ar.SeekCur<uint64_t>(); // Skip the hash version.
 
-		Ar.Seek(Ar.Tell() + sizeof(uint64_t)); //dont need the hash version
-
-		uint32_t NumHashBytes = sizeof(uint64_t) * Num;
-		uint32_t NumHeaderBytes = sizeof(FSerializedNameHeader) * Num;
-
-		Data.resize(NumHashBytes + NumHeaderBytes + NumStringBytes, '\0');
+		const int64_t NumHashBytes = int64_t(Num) * sizeof(uint64_t);
+		const int64_t NumHeaderBytes = int64_t(Num) * sizeof(FSerializedNameHeader);
+		const int64_t NumBytes = NumHashBytes + NumHeaderBytes + NumStringBytes;
+		if (End >= 0 && NumBytes > End - Ar.Tell())
+			return false;
+		Data.resize(NumBytes);
 		Ar.Serialize(Data.data(), Data.size());
 
 		Headers = std::span<FSerializedNameHeader>{ reinterpret_cast<FSerializedNameHeader*>(Data.data() + NumHashBytes), Num };
@@ -62,14 +70,17 @@ struct FNameBatchLoader
 		return true;
 	}
 
-	std::vector<std::string> Load()
+	bool Load(std::vector<std::string>& OutNames)
 	{
 		std::vector<std::string> Ret(Headers.size());
 
-		uint32_t NameOffset = 0;
+		size_t NameOffset = 0;
 		for (auto i = 0; i < Headers.size(); i++)
 		{
 			auto&& Header = Headers[i];
+			const auto NameBytes = Header.NumBytes();
+			if (NameBytes > Strings.size() - NameOffset)
+				return false;
 
 			union
 			{
@@ -93,19 +104,23 @@ struct FNameBatchLoader
 			}
 
 			Ret[i] = NameString;
-			NameOffset += Header.IsUtf16() ? sizeof(wchar_t) * Header.Len() : sizeof(char) * Header.Len();
+			NameOffset += NameBytes;
 		}
 
-		return Ret;
+		OutNames = std::move(Ret);
+		return true;
 	}
 };
 
-std::vector<std::string> LoadNameBatch(FArchive& Ar)
+bool LoadNameBatch(FArchive& Ar, std::vector<std::string>& OutNames)
 {
 	FNameBatchLoader Loader;
+	return Loader.Read(Ar) && Loader.Load(OutNames);
+}
 
-	if (!Loader.Read(Ar))
-		return std::vector<std::string>();
-
-	return Loader.Load();
+std::vector<std::string> LoadNameBatch(FArchive& Ar)
+{
+	std::vector<std::string> Names;
+	LoadNameBatch(Ar, Names);
+	return Names;
 }

@@ -1,6 +1,6 @@
 export module CPakParser.Math.FVector;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 // TODO: add useful member functions
 

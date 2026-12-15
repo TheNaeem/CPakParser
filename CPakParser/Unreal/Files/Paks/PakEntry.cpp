@@ -2,7 +2,7 @@ import CPakParser.Paks.PakEntry;
 
 import CPakParser.Paks.PakInfo;
 import CPakParser.Logging;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Compression;
 
 FArchive& operator<<(FArchive& Ar, FPakCompressedBlock& Block)

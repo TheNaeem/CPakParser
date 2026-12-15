@@ -2,12 +2,11 @@ export module CPakParser.Zen.Data;
 
 import <vector>;
 import CPakParser.Package.ObjectIndex;
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 import CPakParser.Package.Id;
 import CPakParser.Names.NameMap;
 import CPakParser.Core.FName;
 import CPakParser.Versions.PackageFileVersion;
-import CPakParser.Versioning.CustomVersion;
 import CPakParser.Package.Index;
 
 export enum class EExportFilterFlags : uint8_t
@@ -67,9 +66,14 @@ export struct FBulkDataMapEntry
 	uint32_t Pad;
 };
 
+// Runtime/CoreUObject/Public/Serialization/AsyncLoading2.h: EZenPackageVersion.
 export enum class EZenPackageVersion : uint32_t
 {
 	Initial,
+	DataResourceTable,
+	ImportedPackageNames,
+	ExportDependencies,
+	InlineBulkDataSection,
 
 	LatestPlusOne,
 	Latest = LatestPlusOne - 1
@@ -119,6 +123,8 @@ export struct FZenPackageHeaderData
 	std::vector<FDependencyBundleHeader> DependencyBundleHeaders;
 	std::vector<FPackageIndex> DependencyBundleEntries;
 
+	// Runtime/CoreUObject/Public/Serialization/AsyncLoading2.h: FZenPackageSummary, pre-UE5.3 export bundles.
+	bool bLegacyExportOrder;
 
 	__forceinline bool HasFlags(uint32_t Flags)
 	{

@@ -1,6 +1,6 @@
 export module CPakParser.Files.ExportState;
 
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 import <string>;
 
 export struct FExportState

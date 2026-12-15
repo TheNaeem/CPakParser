@@ -1,7 +1,8 @@
-#include "Misc/Hashing/Map.h"
+#include "parallel_hashmap/phmap.h"
 
+import CPakParser.Map;
 import CPakParser.Texture;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Core.FName;
 
 #define STRINGIFY(x) #x

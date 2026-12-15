@@ -1,12 +1,17 @@
+module;
+
 #include "Core/Defines.h"
-#include "Core/Globals/GlobalContext.h"
+#include "parallel_hashmap/phmap.h"
 #include <string>
 
-import CPakParser.Zen.Package;
+module CPakParser.Zen.Package;
+
+import CPakParser.Core.GlobalContext;
 import CPakParser.Logging;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Package.ObjectIndex;
 import CPakParser.Packaging.LazyPackage;
+import CPakParser.Zen.Data;
 
 template <typename T = UObject>
 TObjectPtr<T> CreateScriptObject(TSharedPtr<GContext> Context, FPackageObjectIndex& Index)
@@ -80,6 +85,10 @@ UObjectPtr UZenPackage::IndexToObject(FZenPackageHeaderData& Header, std::vector
 	return {};
 }
 
+// TODO: Revisit explicit instantiation if callers outside this module need more object types.
+template UObjectPtr UZenPackage::IndexToObject<UObject>(
+	FZenPackageHeaderData&, std::vector<FExportObject>&, FPackageObjectIndex);
+
 void UZenPackage::ProcessExports(FZenPackageData& PackageData)
 {
 	PackageData.Exports.resize(PackageData.Header.ExportCount);
@@ -90,13 +99,15 @@ void UZenPackage::ProcessExports(FZenPackageData& PackageData)
 			PackageData.Exports[i].Object = std::make_shared<UObject>();
 	}
 
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: CreateRuntimeExports and FExportArchive::ExportBufferBegin.
 	auto& Header = PackageData.Header;
-	auto ExportOffset = 0;
+	uint64_t ExportOffset = 0;
 
 	for (size_t i = 0; i < Header.ExportBundleEntries.size(); i++)
 	{
 		auto& ExportBundle = Header.ExportBundleEntries[i];
-		auto& LocalExport = PackageData.Exports[ExportBundle.LocalExportIndex];
+		if (ExportBundle.LocalExportIndex >= Header.ExportCount)
+			continue; // Verse cells follow UObject exports in the same command list.
 
 		if (ExportBundle.CommandType == FExportBundleEntry::ExportCommandType_Create)
 		{
@@ -106,6 +117,11 @@ void UZenPackage::ProcessExports(FZenPackageData& PackageData)
 
 		if (ExportBundle.CommandType != FExportBundleEntry::ExportCommandType_Serialize)
 			continue;
+
+		const auto& ExportMapEntry = Header.ExportMap[ExportBundle.LocalExportIndex];
+		PackageData.Reader->Seek(Header.bLegacyExportOrder ? ExportOffset : ExportMapEntry.CookedSerialOffset);
+		if (Header.bLegacyExportOrder)
+			ExportOffset += ExportMapEntry.CookedSerialSize;
 
 		auto Export = TrySerializeExport(PackageData, ExportBundle.LocalExportIndex);
 

@@ -4,7 +4,7 @@ module;
 
 export module CPakParser.Curves.RichCurve;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Curves.RealCurve;
 import CPakParser.Versioning.Custom.UE5MainStreamObjectVersion;
 import CPakParser.MathUtil;

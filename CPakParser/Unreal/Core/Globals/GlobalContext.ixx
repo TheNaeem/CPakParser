@@ -1,12 +1,18 @@
-#pragma once
+module;
 
-#include "GameFileManager.h"
-#include "Misc/Encryption/EncryptionKeyManager.h"
-#include "Files/IOStore/Toc/GlobalTocData.h"
+#include "parallel_hashmap/phmap.h"
 
-import CPakParser.Core.UObject;
+export module CPakParser.Core.GlobalContext;
+
+import CPakParser.Core;
+import CPakParser.Encryption.EncryptionKeyManager;
+import CPakParser.Files.GameFileManager;
+import CPakParser.IOStore.GlobalTocData;
+import CPakParser.Map;
 import CPakParser.Versions.PackageFileVersion;
 
+export extern "C++"
+{
 class GContext
 {
 public:
@@ -17,3 +23,4 @@ public:
 	TMap<std::string, UObjectPtr> ObjectArray;
 	FPackageFileVersion GPackageFileUEVersion{ VER_UE4_AUTOMATIC_VERSION, EUnrealEngineObjectUE5Version::AUTOMATIC_VERSION };
 };
+}

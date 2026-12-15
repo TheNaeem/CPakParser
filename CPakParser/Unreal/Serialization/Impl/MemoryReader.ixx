@@ -4,7 +4,7 @@ module;
 
 export module CPakParser.Serialization.MemoryReader;
 
-export import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 
 export class FMemoryReader : public FArchive
 {

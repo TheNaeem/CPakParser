@@ -5,7 +5,7 @@ module;
 export module CPakParser.Files.FileEntry;
 
 export import CPakParser.Files.DiskFile;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Serialization.MemoryReader;
 
 import <string>;

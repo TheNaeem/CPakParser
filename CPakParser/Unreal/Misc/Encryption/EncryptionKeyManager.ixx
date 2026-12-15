@@ -1,11 +1,15 @@
-#pragma once
+module;
 
-#include "Misc/Hashing/Map.h"
+#include "parallel_hashmap/phmap.h"
+
+export module CPakParser.Encryption.EncryptionKeyManager;
 
 import CPakParser.Encryption.AES;
+import CPakParser.Map;
 import CPakParser.Misc.FGuid;
+import <mutex>;
 
-class FEncryptionKeyManager
+export class FEncryptionKeyManager
 {
 public:
 

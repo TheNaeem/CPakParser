@@ -4,9 +4,8 @@ module;
 
 export module CPakParser.Reflection.DelegateProperty;
 
-export import CPakParser.Reflection.FProperty;
+export import CPakParser.Core;
 import CPakParser.Delegates.MulticastScriptDelegate;
-import CPakParser.Serialization.FArchive;
 
 export struct FDelegateProperty : public FProperty
 {

@@ -1,7 +1,6 @@
 export module CPakParser.Texture;
 
-export import CPakParser.Core.UObject;
-import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 import <cstdint>;
 import CPakParser.Misc.BulkData;
 

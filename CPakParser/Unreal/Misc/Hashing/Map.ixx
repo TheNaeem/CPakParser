@@ -1,19 +1,19 @@
-#pragma once
-
-// TODO: https://github.com/greg7mdp/gtl
+module;
 
 #include "parallel_hashmap/phmap.h"
 
-import CPakParser.Serialization.FArchive;
+export module CPakParser.Map;
 
-using phmap::flat_hash_map;
-using phmap::flat_hash_set;
-using phmap::parallel_flat_hash_map;
+export import CPakParser.Core;
 
-template <typename K, typename V>
-using TMap = flat_hash_map<K, V>; // TODO: make this a module
+export using phmap::flat_hash_map;
+export using phmap::flat_hash_set;
+export using phmap::parallel_flat_hash_map;
 
-template<class T>
+export template <typename K, typename V>
+using TMap = flat_hash_map<K, V>;
+
+export template<class T>
 FArchive& operator<<(FArchive& Ar, flat_hash_set<T>& InSet)
 {
 	int32_t NewNumElements = 0;
@@ -34,11 +34,11 @@ FArchive& operator<<(FArchive& Ar, flat_hash_set<T>& InSet)
 	return Ar;
 }
 
-template<class Key, class Value>
+export template<class Key, class Value>
 FArchive& operator<<(FArchive& Ar, TMap<Key, Value>& InMap)
 {
 	auto Pairs = flat_hash_set<std::pair<Key, Value>>();
-	
+
 	int32_t NewNumElements = 0;
 	Ar << NewNumElements;
 

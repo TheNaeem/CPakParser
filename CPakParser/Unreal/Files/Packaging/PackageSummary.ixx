@@ -1,5 +1,6 @@
 export module CPakParser.Package.FileSummary;
 
+import CPakParser.Core;
 import <vector>;
 import <string>;
 import CPakParser.Misc.FGuid;
@@ -52,5 +53,5 @@ export struct FPackageFileSummary
 	int32_t	NamesReferencedFromExportDataCount;
 	int64_t PayloadTocOffset;
 
-	friend class FArchive& operator<<(FArchive& Ar, FPackageFileSummary& Summary);
+	friend FArchive& operator<<(FArchive& Ar, FPackageFileSummary& Summary);
 };

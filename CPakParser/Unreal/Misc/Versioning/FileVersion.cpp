@@ -1,5 +1,4 @@
 import CPakParser.Versions.PackageFileVersion;
-import CPakParser.Serialization.FArchive;
 import CPakParser.Versions.EngineVersion;
 
 FPackageFileVersion FPackageFileVersion::CreateUE4Version(__int32 Version)
@@ -73,13 +72,6 @@ __int32 FPackageFileVersion::ToValue() const
 bool FPackageFileVersion::IsCompatible(const FPackageFileVersion& Other) const
 {
 	return FileVersionUE4 >= Other.FileVersionUE4 && FileVersionUE5 >= Other.FileVersionUE5;
-}
-
-FArchive& operator<<(FArchive& Ar, FPackageFileVersion& Version)
-{
-	Ar.Serialize(&Version.FileVersionUE4, sizeof(__int32) * 2);
-
-	return Ar;
 }
 
 void FixCorruptEngineVersion(const FPackageFileVersion& ObjectVersion, FEngineVersion& Version)

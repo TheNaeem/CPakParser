@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.SetProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FSetProperty : public FProperty // TODO ASAP: set properties support
 {

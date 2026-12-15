@@ -1,13 +1,16 @@
-#pragma once
+module;
 
 #include "Core/Defines.h"
-#include "Misc/Hashing/Map.h"
+#include "parallel_hashmap/phmap.h"
+
+export module CPakParser.Localization;
 
 import CPakParser.Localization.Text;
+import CPakParser.Map;
 import CPakParser.Files.SerializableFile;
 import <vector>;
 
-struct FLocalization : public ISerializableFile
+export struct FLocalization : public ISerializableFile
 {
 	TMap<FTextId, std::string> Entries;
 

@@ -1,4 +1,7 @@
+#include "parallel_hashmap/phmap.h"
+
 import CPakParser.Logging;
+import CPakParser.Dataminer;
 import CPakParser.Paths.SoftObjectPath;
 import CPakParser.Texture2D;
 
@@ -8,7 +11,7 @@ import CPakParser.Texture2D;
 
 #include <Windows.h>
 
-#include "Dataminer/Dataminer.h"
+#include "Dataminer/VersionConstants.h"
 
 int main()
 {
@@ -16,13 +19,17 @@ int main()
 	Dataminer::Options::WithOodleDecompressor("oo2core_9_win64.dll");
 
 	auto Core = Dataminer("C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Content\\Paks");
-	Core.SetVersionUE5(UE5_3);
+	Core.SetVersionUE5(UE6_0);
 
-	auto MappingsTask = Core.LoadTypeMappingsAsync("C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Binaries\\Win64\\Mappings.usmap");
+	Core.SubmitKey("0xFE300B454DE7A8B029DC5F340AFE3676E045271072B00E250D06942408311669", "3E64B11EC66D0491D8899AB5CC492E26");
+
+	auto MappingsTask = Core.LoadTypeMappingsAsync("mappings.uncompressed.usmap");
 	Core.Initialize();
 	MappingsTask.wait();
 
-	FPakDirectory Outfits = Core.GetDirectory("../../../FortniteGame/Content/Athena/Items/Cosmetics/Characters/"); // TODO: resolve mount point in function
+	printf("Made it!");
+
+	FPakDirectory Outfits = Core.GetDirectory("../../../FortniteGame/Plugins/GameFeatures/BRCosmetics/Content/Athena/Items/Cosmetics/Characters/"); // TODO: resolve mount point in function
 
 	auto Start = std::chrono::steady_clock::now();
 	int i = 0;
@@ -41,10 +48,9 @@ int main()
 
 		i++;
 	}
-
 	auto End = std::chrono::steady_clock::now();
 
-	printf("[=] Fully loaded %d AthenaCosmeticItemDefinition packages in %.02f ms\n", i, (End - Start).count() / 1000000.);
+	printf("\n\n[=] Fully loaded %d AthenaCosmeticItemDefinition packages in %.02f ms\n", i, (End - Start).count() / 1000000.);
 
 	Sleep(-1);
 }

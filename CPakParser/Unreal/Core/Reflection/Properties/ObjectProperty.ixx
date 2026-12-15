@@ -4,9 +4,7 @@ module;
 
 export module CPakParser.Reflection.ObjectProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 
 export class FObjectProperty : public FProperty
 {

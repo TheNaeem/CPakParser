@@ -1,17 +1,24 @@
-#pragma once
-
 #include "Core/Defines.h"
-#include "Core/Globals/GameFileManager.h"
+#include "parallel_hashmap/phmap.h"
 #include <future>
 #include <xlocinfo>
 
-import CPakParser.Package;
-import CPakParser.Files.GameFilePath;
-import CPakParser.Files.SerializableFile;
-import CPakParser.Misc.FGuid;
-import CPakParser.Encryption.AES; 
-import CPakParser.Files.ExportState;
+export module CPakParser.Dataminer;
 
+import CPakParser.Core.ForwardDeclarations;
+export import CPakParser.Package;
+export import CPakParser.Files.FileEntry;
+export import CPakParser.Files.GameFileManager;
+export import CPakParser.Files.GameFilePath;
+export import CPakParser.Files.SerializableFile;
+export import CPakParser.Misc.FGuid;
+export import CPakParser.Encryption.AES;
+export import CPakParser.Files.ExportState;
+export import CPakParser.Map;
+import CPakParser.Paks.PakFile;
+
+export extern "C++"
+{
 class Dataminer
 {
 public:
@@ -28,17 +35,17 @@ private:
 
 	TSharedPtr<class GContext> Context;
 	std::mutex MountCritSection;
-	std::atomic_int32_t PartitionIndex = 0;
 	bool bIsInitialized = false;
 	std::vector<TSharedPtr<class IDiskFile>> MountedFiles;
-	TMap<FGuid, std::string> UnmountedPaks;
+	TMap<std::string, FGuid> PendingMounts;
 
 private:
 
-	TSharedPtr<class FIoStoreReader> MountToc(std::string InTocPath, FGuid EncryptionKeyGuid, FAESKey EncryptionKey);
+	TSharedPtr<class FIoStoreReader> MountToc(std::string InTocPath);
+	void DeferMount(const std::string& Path, const FGuid& Guid);
 	bool MountPak(std::string InPakFilePath, bool bLoadIndex = true);
 	void MountAllPakFiles();
-	void OnPakMounted(TSharedPtr<class FPakFile> Pak);
+	void OnPakMounted(TSharedPtr<FPakFile> Pak);
 
 	void SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISerializableFile> OutFile);
 
@@ -118,37 +125,4 @@ public:
 		return Ret ? std::optional<TObjectPtr<T>>(Ret) : std::nullopt;
 	}
 };
-
-// Shoutout to CUE4Parse for these values
-#define UE4_1 342
-#define UE4_2 352
-#define UE4_3 363
-#define UE4_4 382
-#define UE4_5 385
-#define UE4_6 401
-#define UE4_7 413
-#define UE4_8 434
-#define UE4_9 451
-#define UE4_10 482
-#define UE4_11 482
-#define UE4_12 498
-#define UE4_13 504
-#define UE4_14 505
-#define UE4_15 508
-#define UE4_16 510
-#define UE4_17 513
-#define UE4_18 513
-#define UE4_19 514
-#define UE4_20 516
-#define UE4_21 516
-#define UE4_22 517
-#define UE4_23 517
-#define UE4_24 517
-#define UE4_25 518
-#define UE4_26 518
-#define UE4_27 522
-
-#define UE5_0 1004
-#define UE5_1 1006
-#define UE5_2 1008
-#define UE5_3 1009
+}

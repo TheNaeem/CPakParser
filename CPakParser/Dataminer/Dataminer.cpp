@@ -1,7 +1,8 @@
-#include "Dataminer.h"
+#include "Core/Defines.h"
+#include "parallel_hashmap/phmap.h"
 
-#include "Core/Globals/GlobalContext.h"
-
+import CPakParser.Dataminer;
+import CPakParser.Core.GlobalContext;
 import CPakParser.Compression.Oodle;
 import CPakParser.Logging;
 // getters and setters
@@ -21,12 +22,17 @@ void Dataminer::Options::WithOodleDecompressor(const char* OodleDllPath)
 
 std::vector<TSharedPtr<IDiskFile>> Dataminer::GetMountedFiles()
 {
+	std::lock_guard Lock(MountCritSection);
 	return MountedFiles;
 }
 
 TMap<FGuid, std::string> Dataminer::GetUnmountedPaks()
 {
-	return UnmountedPaks;
+	std::lock_guard Lock(MountCritSection);
+	TMap<FGuid, std::string> Paks;
+	for (const auto& [Path, Guid] : PendingMounts)
+		Paks.try_emplace(Guid, Path);
+	return Paks;
 }
 
 FDirectoryIndex Dataminer::Files()

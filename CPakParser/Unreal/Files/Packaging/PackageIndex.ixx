@@ -1,7 +1,7 @@
 export module CPakParser.Package.Index;
 
 import <cstdint>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FPackageIndex
 {

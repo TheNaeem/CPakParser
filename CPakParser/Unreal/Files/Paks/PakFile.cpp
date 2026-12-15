@@ -1,9 +1,18 @@
-#include "PakReader.h"
-#include "Core/Globals/GlobalContext.h"
+#include "Core/Defines.h"
+#include "parallel_hashmap/phmap.h"
+#include <Windows.h>
+#include <bcrypt.h>
+#pragma comment(lib, "bcrypt.lib")
 
+import CPakParser.Core.GlobalContext;
+import CPakParser.Map;
+import CPakParser.Encryption.AES;
+import CPakParser.Misc.FGuid;
+import CPakParser.Paks.PakEntry;
 import CPakParser.Paks.PakFile;
 import CPakParser.Paks.PakEntryLocation;
 import CPakParser.Paks.PakInfo;
+import CPakParser.Paks.PakReader;
 import CPakParser.Hashing.ShaHash;
 import CPakParser.Serialization.FileReader;
 import CPakParser.Serialization.MemoryReader;
@@ -55,6 +64,13 @@ static void DecodePakEntry(const uint8_t* SourcePtr, FPakEntry& OutEntry, FPakIn
 		SourcePtr += sizeof(int64_t);
 	}
 
+	OutEntry.SetEncrypted((Val & (1 << 22)) != 0);
+	if (OutEntry.IsEncrypted() && InInfo.EncryptionMethod == EIoEncryptionMethod::AES_CTR)
+	{
+		memcpyfst(OutEntry.EncryptionIV.Bytes, SourcePtr, sizeof(OutEntry.EncryptionIV.Bytes));
+		SourcePtr += sizeof(OutEntry.EncryptionIV.Bytes);
+	}
+
 	if (OutEntry.CompressionMethodIndex != 0)
 	{
 		bool bIsSize32BitSafe = (Val & (1 << 29)) != 0;
@@ -73,8 +89,6 @@ static void DecodePakEntry(const uint8_t* SourcePtr, FPakEntry& OutEntry, FPakIn
 	{
 		OutEntry.Size = OutEntry.UncompressedSize;
 	}
-
-	OutEntry.SetEncrypted((Val & (1 << 22)) != 0);
 
 	uint32_t CompressionBlocksCount = (Val >> 6) & 0xffff;
 	OutEntry.CompressionBlocks.resize(CompressionBlocksCount);
@@ -126,13 +140,15 @@ FPakEntry FPakFile::CreateEntry(FPakEntryLocation& Location)
 
 	if (EncodedOffset >= 0)
 	{
+		if (EncodedOffset >= EncodedPakEntries.size())
+			return FPakEntry();
 		FPakEntry Ret;
 		DecodePakEntry(EncodedPakEntries.data() + EncodedOffset, Ret, Info);
 		return Ret;
 	}
 
 	auto ListIdx = Location.GetAsListIndex();
-	return Files[ListIdx];
+	return ListIdx >= 0 && ListIdx < Files.size() ? Files[ListIdx] : FPakEntry();
 }
 
 int32_t GetPakchunkIndexFromPakFile(std::string InFilename)
@@ -152,6 +168,8 @@ std::vector<uint8_t> FPakFile::ReadEntry(FFileEntryInfo& EntryInfo)
 {
 	auto& PakEntryLoc = *static_cast<FPakEntryLocation*>(&EntryInfo);
 	auto Entry = CreateEntry(PakEntryLoc);
+	if (Entry.Offset < 0 || Entry.Size < 0)
+		return {};
 
 	FUniqueAr PakReader = nullptr;
 
@@ -169,27 +187,27 @@ std::vector<uint8_t> FPakFile::ReadEntry(FFileEntryInfo& EntryInfo)
 	return Buffer;
 }
 
-bool TryDecryptData(uint8_t* InData, uint32_t InDataSize, FGuid InEncryptionKeyGuid, FEncryptionKeyManager& KeyManager)
+bool FPakFile::ReadIndex(FArchive& Reader, int64_t Offset, int64_t Size, const FIoEncryptionIV& IV, const FSHAHash& Hash, std::vector<uint8_t>& Data)
 {
-	FAESKey Key;
+	if (Offset < 0 || Size <= 0 || Size > MAX_int32 || Offset > CachedTotalSize - Size)
+		return false;
 
-	if (KeyManager.GetKey(InEncryptionKeyGuid, Key) && Key.IsValid())
-	{
-		Key.DecryptData(InData, InDataSize);
-		return true;
-	}
+	Reader.Seek(Offset);
+	Data.resize(Size);
+	Reader.Serialize(Data.data(), Size);
+	if (Reader.Tell() != Offset + Size)
+		return false;
 
-	return false;
-}
-
-bool FPakFile::TryDecryptIndex(std::vector<uint8_t>& Data)
-{
 	if (Info.bEncryptedIndex)
 	{
-		return TryDecryptData(Data.data(), Data.size(), Info.EncryptionKeyGuid, Context->EncryptionKeyManager);
+		FAESKey Key;
+		if (!Context->EncryptionKeyManager.GetKey(Info.EncryptionKeyGuid, Key)
+			|| !Key.DecryptData(Data.data(), Data.size(), Info.EncryptionMethod, &IV))
+			return false;
 	}
 
-	return true;
+	FSHAHash Actual;
+	return BCryptHash(BCRYPT_SHA1_ALG_HANDLE, nullptr, 0, Data.data(), ULONG(Data.size()), Actual.Hash, sizeof(Actual.Hash)) == 0 && Hash == Actual;
 }
 
 bool FPakFile::LoadIndexInternal(FArchive& Reader)
@@ -197,161 +215,152 @@ bool FPakFile::LoadIndexInternal(FArchive& Reader)
 	bHasPathHashIndex = false;
 	bHasFullDirectoryIndex = false;
 
-	if (CachedTotalSize < (Info.IndexOffset + Info.IndexSize))
-	{
-		LogError("Corrupted index offset in pak file.");
+	std::vector<uint8_t> PrimaryIndexData;
+	if (!ReadIndex(Reader, Info.IndexOffset, Info.IndexSize, Info.IndexIV, Info.IndexHash, PrimaryIndexData))
 		return false;
-	}
 
-	Reader.Seek(Info.IndexOffset);
-
-	auto PrimaryIndexData = std::vector<uint8_t>();
-	PrimaryIndexData.resize(Info.IndexSize);
-
-	Reader.Serialize(PrimaryIndexData.data(), Info.IndexSize);
-
-	if (!TryDecryptIndex(PrimaryIndexData))
-	{
+	FMemoryReader Ar(PrimaryIndexData);
+	if (!Ar.ReadString(MountPoint) || !Ar.CanRead(sizeof(NumEntries) + sizeof(PathHashSeed)))
 		return false;
-	}
-
-	FMemoryReader PrimaryIndexReader(PrimaryIndexData);
-
-	NumEntries = 0;
-	PrimaryIndexReader << MountPoint;
-
-	//TODO: throw if mountpoint is empty
-	if (MountPoint.back() == '\0')
-		MountPoint.pop_back();
-
-	if (MountPoint.length() > 0 && MountPoint[MountPoint.length() - 1] != '/')
-	{
+	if (!MountPoint.empty() && MountPoint.back() != '/')
 		MountPoint += "/";
-	}
+	Ar << NumEntries << PathHashSeed;
+	if (NumEntries < 0)
+		return false;
 
-	PrimaryIndexReader << NumEntries;
-	PrimaryIndexReader << PathHashSeed;
-
-	int64_t PathHashIdxOffset = INDEX_NONE;
-	int64_t PathHashIdxSize = 0;
-	FSHAHash PathHashIdxHash;
-
-	bool bReaderHasPathHashIndex = false;
-	PrimaryIndexReader << bReaderHasPathHashIndex;
-
-	if (bReaderHasPathHashIndex)
+	struct FSecondaryIndex
 	{
-		PrimaryIndexReader << PathHashIdxOffset;
-		PrimaryIndexReader << PathHashIdxSize;
-		PrimaryIndexReader << PathHashIdxHash;
-
-		bReaderHasPathHashIndex = bReaderHasPathHashIndex && PathHashIdxOffset != INDEX_NONE;
-	}
-
-	int64_t FullDirectoryIdxOffset = INDEX_NONE;
-	int64_t FullDirectoryIdxSize = 0;
-	FSHAHash FullDirectoryIdxHash;
-
-	bool bReaderHasFullDirectoryIndex = false;
-	PrimaryIndexReader << bReaderHasFullDirectoryIndex;
-
-	if (bReaderHasFullDirectoryIndex)
+		int64_t Offset = INDEX_NONE;
+		int64_t Size = 0;
+		FSHAHash Hash;
+	};
+	auto ReadSecondaryLocation = [&Ar](FSecondaryIndex& Index)
 	{
-		PrimaryIndexReader << FullDirectoryIdxOffset;
-		PrimaryIndexReader << FullDirectoryIdxSize;
-		PrimaryIndexReader << FullDirectoryIdxHash;
+		bool bPresent = false;
+		if (!Ar.CanRead(sizeof(uint32_t)))
+			return false;
+		Ar << bPresent;
+		if (!bPresent)
+			return true;
+		if (!Ar.CanRead(sizeof(Index.Offset) + sizeof(Index.Size) + sizeof(Index.Hash)))
+			return false;
+		Ar << Index.Offset << Index.Size << Index.Hash;
+		return true;
+	};
 
-		bReaderHasFullDirectoryIndex = bReaderHasFullDirectoryIndex && FullDirectoryIdxOffset != INDEX_NONE;
-	}
-
-	PrimaryIndexReader << EncodedPakEntries;
+	FSecondaryIndex PathIndex, FullIndex;
+	if (!ReadSecondaryLocation(PathIndex) || !ReadSecondaryLocation(FullIndex)
+		|| !Ar.ReadBulkArray(EncodedPakEntries) || !Ar.CanRead(sizeof(int32_t)))
+		return false;
 
 	int32_t FilesNum = 0;
-	PrimaryIndexReader << FilesNum;
-
-	if (0 > FilesNum) return false;
-
-	Files.resize(FilesNum);
-
-	if (FilesNum)
-	{
-		for (auto Entry : Files)
-		{
-			Entry.Serialize(PrimaryIndexReader, Info.Version);
-		}
-	}
-
-	bool bWillUseFullDirectoryIndex;
-	bool bWillUsePathHashIndex;
-	bool bReadFullDirectoryIndex;
-
-	if (bReaderHasPathHashIndex && bReaderHasFullDirectoryIndex)
-	{
-		bWillUseFullDirectoryIndex = true;
-		bWillUsePathHashIndex = !bWillUseFullDirectoryIndex;
-		bReadFullDirectoryIndex = bReaderHasFullDirectoryIndex && bWillUseFullDirectoryIndex;
-	}
-	else if (bReaderHasPathHashIndex)
-	{
-		bWillUsePathHashIndex = true;
-		bWillUseFullDirectoryIndex = false;
-		bReadFullDirectoryIndex = false;
-	}
-	else if (bReaderHasFullDirectoryIndex)
-	{
-		bWillUsePathHashIndex = false;
-		bWillUseFullDirectoryIndex = true;
-		bReadFullDirectoryIndex = true;
-	}
-	else
-	{
-		LogError("Corrupt pak PrimaryIndex detected!");
+	Ar << FilesNum;
+	if (FilesNum < 0 || !Ar.CanRead(int64_t(FilesNum) * FPakEntry().GetSerializedSize(Info.Version)))
 		return false;
-	}
-
-	std::vector<uint8_t> PathHashIndexData;
-	FMemoryReader PathHashIndexReader(PathHashIndexData);
-
-	if (bWillUsePathHashIndex)
+	Files.resize(FilesNum);
+	for (auto& Entry : Files)
+		Entry.Serialize(Ar, Info.Version);
+	if (Info.EncryptionMethod == EIoEncryptionMethod::AES_CTR)
 	{
-		Reader.Seek(PathHashIdxOffset);
-
-		PathHashIndexData.resize(PathHashIdxSize);
-		Reader.Serialize(PathHashIndexData.data(), PathHashIdxSize);
-
-		if (!TryDecryptIndex(PathHashIndexData)) return false;
-
-		FPathHashIndex Skip;
-		PathHashIndexReader << Skip; // dont need it
-		bHasPathHashIndex = true;
-	}
-
-	auto SharedThis = shared_from_this();
-
-	if (!bReadFullDirectoryIndex)
-	{
-		Context->FilesManager.SerializePakIndexes(PathHashIndexReader, MountPoint, SharedThis);
-		bHasFullDirectoryIndex = false;
-	}
-	else
-	{
-		std::vector<uint8_t> FullDirectoryIdxData;
-		FullDirectoryIdxData.resize(FullDirectoryIdxSize);
-
-		Reader.Seek(FullDirectoryIdxOffset);
-		Reader.Serialize(FullDirectoryIdxData.data(), FullDirectoryIdxSize);
-
-		if (!TryDecryptIndex(FullDirectoryIdxData))
-		{
+		if (!Ar.CanRead(int64_t(FilesNum) * sizeof(FIoEncryptionIV)))
 			return false;
-		}
-
-		FMemoryReader SecondaryIndexReader(FullDirectoryIdxData);
-
-		Context->FilesManager.SerializePakIndexes(SecondaryIndexReader, MountPoint, SharedThis);
-		bHasFullDirectoryIndex = true;
+		for (auto& Entry : Files)
+			Ar.Serialize(Entry.EncryptionIV.Bytes, sizeof(Entry.EncryptionIV.Bytes));
 	}
 
+	std::vector<uint8_t> DirectoryData;
+	if (FullIndex.Offset != INDEX_NONE)
+	{
+		if (!ReadIndex(Reader, FullIndex.Offset, FullIndex.Size, Info.FullDirectoryIndexIV, FullIndex.Hash, DirectoryData))
+			return false;
+		if (Info.Version >= FPakInfo::PakFile_Version_SortedDirectoryIndex)
+			bHasFullDirectoryIndex = LoadFlatDirectoryIndex(DirectoryData);
+		else
+		{
+			FMemoryReader DirectoryReader(DirectoryData);
+			Context->FilesManager.SerializePakIndexes(DirectoryReader, MountPoint, shared_from_this());
+			bHasFullDirectoryIndex = true;
+		}
+		return bHasFullDirectoryIndex;
+	}
+
+	if (PathIndex.Offset == INDEX_NONE)
+		return NumEntries == 0;
+
+	if (!ReadIndex(Reader, PathIndex.Offset, PathIndex.Size, Info.PathHashIndexIV, PathIndex.Hash, DirectoryData))
+		return false;
+
+	FMemoryReader PathReader(DirectoryData);
+	int32_t HashCount = 0;
+	PathReader << HashCount;
+	const auto HashBytes = int64_t(HashCount) * (sizeof(uint64_t) + sizeof(int32_t));
+	if (HashCount < 0 || !PathReader.CanRead(HashBytes + sizeof(int32_t)))
+		return false;
+	PathReader.SeekCur(HashBytes);
+	Context->FilesManager.SerializePakIndexes(PathReader, MountPoint, shared_from_this());
+	bHasPathHashIndex = true;
+	return true;
+}
+
+bool FPakFile::LoadFlatDirectoryIndex(std::vector<uint8_t>& Data)
+{
+	FMemoryReader Ar(Data);
+	int32_t Magic = 0, NumDirs = 0, NumFiles = 0, Restart = 0, DirBytes = 0, FileBytes = 0, NumHashes = 0;
+	if (!Ar.CanRead(7 * sizeof(int32_t)))
+		return false;
+	Ar << Magic << NumDirs << NumFiles << Restart << DirBytes << FileBytes << NumHashes;
+	if (Magic != 0x50464451 || NumDirs < 0 || NumFiles < 0 || Restart <= 0 || DirBytes < 0 || FileBytes < 0 || NumHashes < 0)
+		return false;
+
+	const auto NumAnchors = (int64_t(NumDirs) + Restart - 1) / Restart;
+	const auto HashAndAnchorBytes = int64_t(NumHashes) * (sizeof(uint64_t) + sizeof(int32_t)) + (NumAnchors + 1) * sizeof(int32_t);
+	const auto TableBytes = HashAndAnchorBytes + (int64_t(NumDirs) + 2 * int64_t(NumFiles) + 2) * sizeof(int32_t);
+	if (!Ar.CanRead(TableBytes + DirBytes + FileBytes))
+		return false;
+	Ar.SeekCur(HashAndAnchorBytes);
+	auto DirFileStarts = reinterpret_cast<const int32_t*>(Ar.GetBufferCur());
+	auto FileNameOffsets = DirFileStarts + NumDirs + 1;
+	auto Locations = FileNameOffsets + NumFiles + 1;
+	auto DirNames = reinterpret_cast<const uint8_t*>(Locations + NumFiles);
+	auto FileNames = reinterpret_cast<const char*>(DirNames + DirBytes);
+	if (DirFileStarts[0] != 0 || DirFileStarts[NumDirs] != NumFiles || FileNameOffsets[0] != 0 || FileNameOffsets[NumFiles] != FileBytes)
+		return false;
+	for (int32_t File = 0; File < NumFiles; ++File)
+		if (FileNameOffsets[File] > FileNameOffsets[File + 1])
+			return false;
+
+	FMemoryReader Names(const_cast<uint8_t*>(DirNames), DirBytes);
+	std::vector<std::string> Paths;
+	Paths.reserve(NumDirs);
+	std::string Path;
+	for (int32_t Dir = 0; Dir < NumDirs; ++Dir)
+	{
+		int32_t Shared = 0, Suffix = 0;
+		if (DirFileStarts[Dir] > DirFileStarts[Dir + 1] || !Names.CanRead(2 * sizeof(int32_t)))
+			return false;
+		Names << Shared << Suffix;
+		if (Shared < 0 || size_t(Shared) > Path.size() || !Names.CanRead(Suffix))
+			return false;
+		Path.resize(size_t(Shared) + Suffix);
+		Names.Serialize(Path.data() + Shared, Suffix);
+		Paths.push_back(MountPoint + Path);
+	}
+
+	Context->FilesManager.Reserve(NumFiles);
+	for (int32_t Dir = 0; Dir < NumDirs; ++Dir)
+	{
+		for (int32_t File = DirFileStarts[Dir]; File < DirFileStarts[Dir + 1]; ++File)
+		{
+			const auto Location = Locations[File];
+			if (Location == FPakEntryLocation::Invalid || Location > FPakEntryLocation::MaxIndex)
+				continue;
+
+			FFileEntryInfo Info(Location);
+			Info.SetOwningFile(this);
+			std::string Name(FileNames + FileNameOffsets[File], FileNameOffsets[File + 1] - FileNameOffsets[File]);
+			Context->FilesManager.AddFile(Paths[Dir], Name, Info);
+		}
+	}
 	return true;
 }
 
@@ -365,6 +374,12 @@ bool FPakFile::LoadIndex(FArchive& Reader)
 	//TODO: LoadLegacyIndex
 
 	return false;
+}
+
+bool FPakFile::LoadIndex()
+{
+	auto Reader = GetSharedReader();
+	return bIsValid && Reader && LoadIndex(Reader.GetArchive());
 }
 
 FPakFile::FPakFile(std::string FilePath, TSharedPtr<GContext> InContext)
@@ -386,6 +401,7 @@ FPakFile::FPakFile(std::string FilePath, TSharedPtr<GContext> InContext)
 
 bool FPakFile::Initialize(bool bLoadIndex)
 {
+	bIsValid = false;
 	auto Reader = Readers.BorrowReader();
 
 	if (!Reader) return false;
@@ -400,7 +416,8 @@ bool FPakFile::Initialize(bool bLoadIndex)
 
 		auto InfoPos = CachedTotalSize - Info.GetSerializedSize(CompatibleVersion);
 
-		if (!InfoPos) continue;
+		if (InfoPos < 0) continue;
+		Info = FPakInfo();
 
 		Reader->Seek(InfoPos);
 
@@ -412,13 +429,8 @@ bool FPakFile::Initialize(bool bLoadIndex)
 		}
 	} while (CompatibleVersion >= FPakInfo::PakFile_Version_Initial);
 
-	if (Info.Magic != FPakInfo::PakFile_Magic) return false;
-
-	if (!Info.EncryptionKeyGuid.IsValid() || Context->EncryptionKeyManager.HasKey(Info.EncryptionKeyGuid))
-	{
-		if (bLoadIndex) 
-			return LoadIndex(Reader.GetArchive());
-	}
-
-	return true;
+	if (Info.Magic != FPakInfo::PakFile_Magic || CompatibleVersion < FPakInfo::PakFile_Version_Initial)
+		return false;
+	bIsValid = true;
+	return !bLoadIndex || LoadIndex(Reader.GetArchive());
 }

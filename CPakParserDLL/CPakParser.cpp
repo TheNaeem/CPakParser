@@ -1,4 +1,6 @@
+#include "parallel_hashmap/phmap.h"
 #include "include/CPakParser.h"
+#include <memory>
 
 Dataminer* dataminer_construct(const char* PaksFolderDir)
 {

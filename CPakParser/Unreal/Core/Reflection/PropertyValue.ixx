@@ -48,6 +48,7 @@ export enum class EPropertyType : uint8_t
 	SetProperty,
 	EnumProperty,
 	FieldPathProperty,
+	OptionalProperty,
 
 	Unknown = 0xFF
 };

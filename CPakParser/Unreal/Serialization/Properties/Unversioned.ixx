@@ -1,7 +1,6 @@
 export module CPakParser.Serialization.Unversioned;
 
-import CPakParser.Serialization.FArchive;
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 
 export struct FUnversionedSerializer
 {

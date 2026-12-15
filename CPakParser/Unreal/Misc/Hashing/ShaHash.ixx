@@ -1,6 +1,6 @@
 export module CPakParser.Hashing.ShaHash;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <cstring>;
 
 export class FSHAHash

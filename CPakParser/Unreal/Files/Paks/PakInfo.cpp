@@ -1,8 +1,10 @@
 #include <cstdint>
+#include <memory>
 
 import CPakParser.Paks.PakInfo;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Hashing.ShaHash;
+import CPakParser.Encryption.AES;
 import CPakParser.Logging;
 
 int64_t FPakInfo::GetSerializedSize(int32_t InVersion) const
@@ -11,6 +13,8 @@ int64_t FPakInfo::GetSerializedSize(int32_t InVersion) const
 	if (InVersion >= PakFile_Version_EncryptionKeyGuid) Size += sizeof(EncryptionKeyGuid);
 	if (InVersion >= PakFile_Version_FNameBasedCompressionMethod) Size += CompressionMethodNameLen * MaxNumCompressionMethods;
 	if (InVersion >= PakFile_Version_FrozenIndex && InVersion < PakFile_Version_PathHashIndex) Size += sizeof(bool);
+	if (InVersion >= PakFile_Version_PakchunkIndex) Size += sizeof(int32_t);
+	if (InVersion >= PakFile_Version_EncryptionMethod) Size += sizeof(EncryptionMethod) + 3 * sizeof(FIoEncryptionIV);
 
 	return Size;
 }
@@ -35,9 +39,14 @@ void FPakInfo::Serialize(FArchive& Ar, int32_t InVersion)
 		return;
 
 	Ar << Version;
+	if (Version != InVersion)
+	{
+		Magic = 0;
+		return;
+	}
 	Ar << IndexOffset;
 	Ar << IndexSize;
-	Ar.Seek(Ar.Tell() + sizeof(FSHAHash)); // IndexHash
+	Ar << IndexHash;
 
 	if (Version < PakFile_Version_IndexEncryption)
 	{
@@ -52,7 +61,7 @@ void FPakInfo::Serialize(FArchive& Ar, int32_t InVersion)
 	if (Version >= PakFile_Version_FrozenIndex && Version < PakFile_Version_PathHashIndex)
 	{
 		bool bIndexIsFrozen = false;
-		Ar << bIndexIsFrozen;
+		Ar.Serialize(&bIndexIsFrozen, sizeof(bIndexIsFrozen));
 
 		if (bIndexIsFrozen)
 			LogError("Pak frozen with unsupported version");
@@ -78,7 +87,22 @@ void FPakInfo::Serialize(FArchive& Ar, int32_t InVersion)
 
 		if (MethodString[0] != 0)
 		{
-			CompressionMethods.push_back(MethodString);
+			auto End = static_cast<const char*>(memchr(MethodString, 0, CompressionMethodNameLen));
+			if (!End)
+			{
+				Magic = 0;
+				return;
+			}
+			CompressionMethods.emplace_back(MethodString, End);
 		}
+	}
+	if (Version >= PakFile_Version_PakchunkIndex)
+		Ar.SeekCur<int32_t>();
+	if (Version >= PakFile_Version_EncryptionMethod)
+	{
+		Ar.Serialize(&EncryptionMethod, sizeof(EncryptionMethod));
+		Ar.Serialize(IndexIV.Bytes, sizeof(IndexIV.Bytes));
+		Ar.Serialize(PathHashIndexIV.Bytes, sizeof(PathHashIndexIV.Bytes));
+		Ar.Serialize(FullDirectoryIndexIV.Bytes, sizeof(FullDirectoryIndexIV.Bytes));
 	}
 }

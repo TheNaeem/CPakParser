@@ -1,8 +1,10 @@
-#include "Mappings.h"
+#include "Core/Defines.h"
+#include "parallel_hashmap/phmap.h"
 
-#include "Core/Reflection/Properties/PropertyTypes.h"
-
-import CPakParser.Core.UObject;
+import CPakParser.Map;
+import CPakParser.Reflection.Mappings;
+import CPakParser.Reflection.PropertyTypes;
+import CPakParser.Core;
 import CPakParser.Compression.Oodle;
 import CPakParser.Serialization.MemoryReader;
 import CPakParser.Serialization.FileReader;
@@ -26,6 +28,20 @@ static __forceinline std::string& ReadName(FArchive& Ar, std::vector<std::string
 	return Names[NameIdx];
 }
 
+static uint16_t ReadUsmapCount(FArchive& Ar, bool bWideCount)
+{
+	if (bWideCount)
+	{
+		uint16_t Count = 0;
+		Ar << Count;
+		return Count;
+	}
+
+	uint8_t Count = 0;
+	Ar << Count;
+	return Count;
+}
+
 template <typename T>
 static TObjectPtr<T> GetOrCreateObject(std::string& ClassName, TMap<std::string, UObjectPtr>& ObjectArray)
 {
@@ -43,11 +59,23 @@ static TObjectPtr<T> GetOrCreateObject(std::string& ClassName, TMap<std::string,
 
 enum class EUsmapVersion : uint8_t
 {
-	/** Initial format. */
+	/* Initial format. */
 	Initial,
 
-	/** Adds package versioning to aid with compatibility */
+	/* Adds package versioning to aid with compatibility */
 	PackageVersioning,
+
+	/* Adds support for 16-bit wide name-lengths (ushort/uint16) */
+	LongFName,
+
+	/* Adds support for enums with more than 255 values */
+	LargeEnums,
+
+	/* Adds support for explicit enum values */
+	ExplicitEnumValues,
+
+	/* Adds support for engine versioning information */
+	EngineVersioning,
 
 	LatestPlusOne,
 	Latest = LatestPlusOne - 1
@@ -100,6 +128,11 @@ class FPropertyFactory
 			Ret = Prop;
 			break;
 		}
+		case EPropertyType::OptionalProperty:
+		{
+			Ret = new FOptionalProperty(SerializePropertyInternal(Ar));
+			break;
+		}
 		case EPropertyType::SetProperty:
 		{
 			auto Prop = new FSetProperty;
@@ -150,19 +183,20 @@ public:
 	{
 	}
 
-	void SerializeEnums(FArchive& Ar)
+	void SerializeEnums(FArchive& Ar, EUsmapVersion Ver)
 	{
 		uint32_t EnumsCount;
 		Ar << EnumsCount;
 
 		Enums.reserve(EnumsCount);
+		const bool bLargeEnums = Ver >= EUsmapVersion::LargeEnums;
+		const bool bExplicitEnumValues = Ver >= EUsmapVersion::ExplicitEnumValues;
 
 		for (size_t i = 0; i < EnumsCount; i++)
 		{
 			auto& EnumName = ReadName(Ar, Names);
 
-			uint8_t EnumNamesCount;
-			Ar << EnumNamesCount;
+			const uint16_t EnumNamesCount = ReadUsmapCount(Ar, bLargeEnums);
 
 			auto Enum = std::make_shared<FReflectedEnum>();
 			Enum->EnumName = EnumName;
@@ -170,9 +204,21 @@ public:
 			auto& EnumNames = Enum->Enum;
 			EnumNames.resize(EnumNamesCount);
 
-			for (size_t j = 0; j < EnumNamesCount; j++)
+			if (bExplicitEnumValues)
 			{
-				EnumNames[j] = ReadName(Ar, Names);
+				Enum->ExplicitValueIndices.reserve(EnumNamesCount);
+				for (uint16_t j = 0; j < EnumNamesCount; j++)
+				{
+					int64_t Value = 0;
+					Ar << Value;
+					EnumNames[j] = ReadName(Ar, Names);
+					Enum->ExplicitValueIndices.insert_or_assign(Value, j);
+				}
+			}
+			else
+			{
+				for (auto& Name : EnumNames)
+					Name = ReadName(Ar, Names);
 			}
 
 			Enums.insert_or_assign(EnumName, Enum);
@@ -225,13 +271,47 @@ bool Mappings::RegisterTypesFromUsmap(std::string Path, TMap<std::string, UObjec
 		return false;
 	}
 
-	// TODO: Versioning info https://github.com/FabianFG/CUE4Parse/blob/master/CUE4Parse/MappingsProvider/Usmap/UsmapParser.cs#L40
+	if (Ver >= EUsmapVersion::PackageVersioning)
+	{
+		uint32_t HasVersioning = 0;
+		FileAr << HasVersioning;
+		if (HasVersioning)
+		{
+			// TODO: Retain and use the versioning metadata.
+			if (Ver >= EUsmapVersion::EngineVersioning)
+			{
+				// Major, minor, patch, and changelist precede the branch FString.
+				FileAr.SeekCur(3 * sizeof(uint16_t) + sizeof(uint32_t));
+				int32_t BranchLength = 0;
+				FileAr << BranchLength;
+				const int64_t BranchSize = BranchLength < 0 ? -static_cast<int64_t>(BranchLength) * 2 : BranchLength;
+				FileAr.SeekCur(BranchSize);
+			}
+
+			FileAr.SeekCur(2 * sizeof(int32_t)); // UE4 and UE5 package versions
+			int32_t CustomVersionCount = 0;
+			FileAr << CustomVersionCount;
+			if (CustomVersionCount < 0)
+			{
+				LogError("Invalid usmap custom version count. Returning.");
+				return false;
+			}
+
+			constexpr int64_t CustomVersionSize = 16 + sizeof(int32_t); // GUID and version
+			FileAr.SeekCur(CustomVersionCount * CustomVersionSize + sizeof(uint32_t)); // Custom versions and NetCL
+		}
+	}
 
 	EUsmapCompressionMethod CompressionMethod;
 	FileAr.Serialize(&CompressionMethod, sizeof(EUsmapCompressionMethod));
 
 	uint32_t CompressedSize, DecompressedSize;
 	FileAr << CompressedSize << DecompressedSize;
+	if (!FileAr.IsValid())
+	{
+		LogError("Could not read the usmap header. Returning.");
+		return false;
+	}
 
 	auto UsmapBuf = std::make_unique<uint8_t[]>(DecompressedSize);
 
@@ -270,13 +350,13 @@ bool Mappings::RegisterTypesFromUsmap(std::string Path, TMap<std::string, UObjec
 	Ar << NamesCount;
 
 	std::vector<std::string> Names(NamesCount);
+	const bool bLongFName = Ver >= EUsmapVersion::LongFName;
 
 	for (size_t i = 0; i < NamesCount; i++)
 	{
 		auto& Str = Names[i];
 
-		uint8_t Len;
-		Ar << Len;
+		const uint16_t Len = ReadUsmapCount(Ar, bLongFName);
 
 		Str.resize(Len);
 		Ar.Serialize(&Str[0], Len);
@@ -284,7 +364,7 @@ bool Mappings::RegisterTypesFromUsmap(std::string Path, TMap<std::string, UObjec
 
 	FPropertyFactory Factory(Names, ObjectArray);
 
-	Factory.SerializeEnums(Ar);
+	Factory.SerializeEnums(Ar, Ver);
 
 	uint32_t StructCount;
 	Ar << StructCount;

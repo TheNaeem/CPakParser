@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.BoolProperty;
 
-export import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 
 export class FBoolProperty : public FProperty
 {

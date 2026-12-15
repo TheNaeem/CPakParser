@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.NameProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Core.FName;
 
 export class FNameProperty : public FProperty

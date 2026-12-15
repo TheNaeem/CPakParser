@@ -8,28 +8,40 @@
     <ClCompile Include="Dataminer\DataminerMounting.cpp" />
     <ClCompile Include="Unreal\Serialization\Archives.cpp" />
     <ClCompile Include="Dataminer\Dataminer.cpp" />
+    <ClCompile Include="Dataminer\Dataminer.ixx" />
     <ClCompile Include="Unreal\Core\Globals\GameFileManager.cpp" />
+    <ClCompile Include="Unreal\Core\Globals\GameFileManager.ixx" />
+    <ClCompile Include="Unreal\Core\Globals\GlobalContext.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\GlobalTocData.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\GlobalTocData.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoStoreToc.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\IoStoreToc.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoTocResource.cpp" />
     <ClCompile Include="Unreal\Misc\Compression\Oodle.cpp" />
     <ClCompile Include="Unreal\Files\Paks\PakFile.cpp" />
     <ClCompile Include="Unreal\Files\Paks\PakReader.cpp" />
+    <ClCompile Include="Unreal\Files\Paks\PakReader.ixx" />
     <ClCompile Include="Unreal\Misc\Localization\Text.cpp" />
     <ClCompile Include="Unreal\Core\UObject.cpp" />
     <ClCompile Include="Unreal\Files\Packaging\Zen\ZenPackage.cpp" />
     <ClCompile Include="Unreal\Misc\Encryption\EncryptionKeyManager.cpp" />
+    <ClCompile Include="Unreal\Misc\Encryption\EncryptionKeyManager.ixx" />
     <ClCompile Include="Unreal\Files\Paks\PakInfo.cpp" />
     <ClCompile Include="Unreal\Files\Paks\PakEntry.cpp" />
     <ClCompile Include="Unreal\Files\Packaging\PackageId.cpp" />
     <ClCompile Include="Unreal\Core\Names\Name.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainerHeader.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Container\IoContainerHeader.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainer.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Container\IoContainer.ixx" />
     <ClCompile Include="Unreal\Serialization\Impl\BorrowedArchive.cpp" />
     <ClCompile Include="Unreal\Files\Packaging\PackageSummary.cpp" />
     <ClCompile Include="Unreal\Serialization\Properties\Unversioned.cpp" />
     <ClCompile Include="Unreal\Core\Reflection\Mappings.cpp" />
+    <ClCompile Include="Unreal\Core\Reflection\Mappings.ixx" />
+    <ClCompile Include="Unreal\Core\Reflection\Properties\PropertyTypes.ixx" />
     <ClCompile Include="Dataminer\DataminerInitialization.cpp" />
     <ClCompile Include="Dataminer\DataminerLoading.cpp" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\StructProperty.cpp" />
@@ -52,6 +64,9 @@
     <ClCompile Include="Unreal\Structs\Tags\GameplayTag.ixx" />
     <ClCompile Include="Unreal\Structs\Tags\GameplayTagContainer.ixx" />
     <ClCompile Include="Logging.ixx" />
+    <ClCompile Include="Unreal\Core\ArchiveDeclarations.ixx" />
+    <ClCompile Include="Unreal\Core\Core.ixx" />
+    <ClCompile Include="Unreal\Core\ForwardDeclarations.ixx" />
     <ClCompile Include="Unreal\Misc\Guid.ixx" />
     <ClCompile Include="Unreal\Misc\Versioning\CustomVersion.ixx" />
     <ClCompile Include="Unreal\Misc\Versioning\FileVersion.cpp" />
@@ -66,6 +81,7 @@
     <ClCompile Include="Unreal\Misc\Encryption\AES.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\CityHash.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\IoChunkHash.ixx" />
+    <ClCompile Include="Unreal\Misc\Hashing\Map.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\ShaHash.ixx" />
     <ClCompile Include="Unreal\Misc\Localization\Text.ixx" />
     <ClCompile Include="Unreal\Files\SerializableFile.ixx" />
@@ -100,11 +116,13 @@
     <ClCompile Include="Unreal\Core\Reflection\Properties\NameProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\NumericProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\ObjectProperty.ixx" />
+    <ClCompile Include="Unreal\Core\Reflection\Properties\OptionalProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\SetProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\SoftObjectProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\TextProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\StructProperty.ixx" />
     <ClCompile Include="Unreal\Misc\Localization\Localization.cpp" />
+    <ClCompile Include="Unreal\Misc\Localization\Localization.ixx" />
     <ClCompile Include="Unreal\Structs\Math\Color.ixx" />
     <ClCompile Include="Unreal\Structs\Materials\MaterialExpression.ixx" />
     <ClCompile Include="Unreal\Structs\Math\FrameNumber.ixx" />
@@ -132,22 +150,10 @@
     <ClCompile Include="Unreal\Structs\Misc\InstancedStruct.ixx" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Dataminer\Dataminer.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Toc\GlobalTocData.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Container\IoContainer.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Container\IoContainerHeader.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Misc\IoStoreReader.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Toc\IoStoreToc.h" />
+    <ClInclude Include="Dataminer\VersionConstants.h" />
     <ClInclude Include="Unreal\Core\Defines.h" />
-    <ClInclude Include="Unreal\Core\Reflection\Properties\PropertyTypes.h" />
-    <ClInclude Include="Unreal\Misc\Hashing\Map.h" />
     <ClInclude Include="Unreal\Misc\Multithreading\Lock.h" />
-    <ClInclude Include="Unreal\Core\Globals\GameFileManager.h" />
-    <ClInclude Include="Unreal\Misc\Encryption\EncryptionKeyManager.h" />
-    <ClInclude Include="Unreal\Core\Globals\GlobalContext.h" />
-    <ClInclude Include="Unreal\Files\Paks\PakReader.h" />
-    <ClInclude Include="Unreal\Core\Reflection\Mappings.h" />
-    <ClInclude Include="Unreal\Misc\Localization\Localization.h" />
+    <ClInclude Include="Unreal\Core\Globals\GameFileManagerConfig.h" />
     <ClInclude Include="Unreal\Misc\Versioning\CustomVersion.h" />
   </ItemGroup>
 </Project>

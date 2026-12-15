@@ -1,8 +1,8 @@
 export module CPakParser.Versions.PackageFileVersion;
 
-export enum class EUnrealEngineObjectUE5Version : unsigned __int32
+export enum class EUnrealEngineObjectUE5Version
 {
-	// Note that currently the oldest loadable package version is EUnrealEngineObjectUEVersion::VER_UE4_OLDEST_LOADABLE_PACKAGE
+	// Note that currently the oldest loadable package version is EUnrealEngineObjectLegacyVersion::VER_UE4_OLDEST_LOADABLE_PACKAGE
 	// this can be enabled should we ever deprecate UE4 versions entirely
 	//OLDEST_LOADABLE_PACKAGE = ???,
 
@@ -12,7 +12,7 @@ export enum class EUnrealEngineObjectUE5Version : unsigned __int32
 	// Support stripping names that are not referenced from export data
 	NAMES_REFERENCED_FROM_EXPORT_DATA,
 
-	// Added a payload table of contents to the package summary 
+	// Added a payload table of contents to the package summary
 	PAYLOAD_TOC,
 
 	// Added data to identify references from and to optional package
@@ -30,14 +30,42 @@ export enum class EUnrealEngineObjectUE5Version : unsigned __int32
 	// Replace FName asset path in FSoftObjectPath with (package name, asset name) pair FTopLevelAssetPath
 	FSOFTOBJECTPATH_REMOVE_ASSET_PATH_FNAMES,
 
-
 	// Add a soft object path list to the package summary for fast remap
 	ADD_SOFTOBJECTPATH_LIST,
 
 	// Added bulk/data resource table
 	DATA_RESOURCES,
 
-	// -----<new versions can be added before this line>-------------------------------------------------
+	// Added script property serialization offset to export table entries for saved, versioned packages
+	SCRIPT_SERIALIZATION_OFFSET,
+
+	// Adding property tag extension,
+	// Support for overridable serialization on UObject,
+	// Support for overridable logic in containers
+	PROPERTY_TAG_EXTENSION_AND_OVERRIDABLE_SERIALIZATION,
+
+	// Added property tag complete type name and serialization type
+	PROPERTY_TAG_COMPLETE_TYPE_NAME,
+
+	// Changed UE::AssetRegistry::WritePackageData to include PackageBuildDependencies
+	ASSETREGISTRY_PACKAGEBUILDDEPENDENCIES,
+
+	// Added meta data serialization offset to for saved, versioned packages
+	METADATA_SERIALIZATION_OFFSET,
+
+	// Added VCells to the object graph
+	VERSE_CELLS,
+
+	// Changed PackageFileSummary to write FIoHash PackageSavedHash instead of FGuid Guid
+	PACKAGE_SAVED_HASH,
+
+	// OS shadow serialization of subobjects
+	OS_SUB_OBJECT_SHADOW_SERIALIZATION,
+
+	// Adds a table of hierarchical type information for imports in a package
+	IMPORT_TYPE_HIERARCHIES,
+
+	// -----<FROZEN in //UE5/Main: see the static_assert below>------------------------------------------
 	// - this needs to be the last line (see note below)
 	AUTOMATIC_VERSION_PLUS_ONE,
 	AUTOMATIC_VERSION = AUTOMATIC_VERSION_PLUS_ONE - 1
@@ -719,8 +747,6 @@ export struct FPackageFileVersion
 	bool IsCompatible(const FPackageFileVersion& Other) const;
 	bool operator==(const FPackageFileVersion& Other) const;
 	bool operator!=(const FPackageFileVersion& Other) const;
-
-	friend class FArchive& operator<<(FArchive& Ar, FPackageFileVersion& Version);
 
 	__forceinline bool IsValid()
 	{

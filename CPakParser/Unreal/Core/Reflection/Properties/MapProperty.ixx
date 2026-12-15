@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.MapProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FMapProperty : public FProperty // TODO ASAP:
 {

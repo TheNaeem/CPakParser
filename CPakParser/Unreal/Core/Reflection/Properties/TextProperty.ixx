@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.TextProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Localization.Text;
 
 export class FTextProperty : public FProperty

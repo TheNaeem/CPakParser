@@ -1,10 +1,9 @@
-export module CPakParser.Versioning.CustomVersion;
+export module CPakParser.Core:CustomVersion;
 
+import :ArchiveDeclarations;
+import :FArchive;
 import <vector>;
-import CPakParser.Serialization.FArchive;
 import CPakParser.Misc.FGuid;
-
-export typedef std::vector<struct FCustomVersion> FCustomVersionArray;
 
 export enum class ECustomVersionSerializationFormat
 {
@@ -45,6 +44,8 @@ export struct FCustomVersion
 		return Ar;
 	}
 };
+
+export typedef std::vector<FCustomVersion> FCustomVersionArray;
 
 export class FCustomVersionContainer
 {

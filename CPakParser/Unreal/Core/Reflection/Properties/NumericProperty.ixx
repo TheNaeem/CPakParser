@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.NumericProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 #define QUICK_NUM_CAST(type) \
 	{ \

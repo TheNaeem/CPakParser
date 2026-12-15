@@ -4,7 +4,7 @@
 
 import CPakParser.Serialization.Unversioned;
 import CPakParser.Reflection.PropertyIterator;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 #if EXTENSIVE_LOGGING
 import CPakParser.Logging;

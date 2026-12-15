@@ -1,10 +1,13 @@
-#include "Dataminer.h"
-
-#include "Core/Globals/GlobalContext.h"
+#include "Core/Defines.h"
 #include "Misc/Multithreading/Lock.h"
+#include "parallel_hashmap/phmap.h"
 #include <filesystem>
+#include <future>
 
+import CPakParser.Dataminer;
 import CPakParser.Logging;
+import CPakParser.Core.GlobalContext;
+import CPakParser.IOStore.GlobalTocData;
 
 Dataminer::Dataminer(const char* PaksFolderDir) :
 	PaksDirectory(PaksFolderDir),
@@ -32,28 +35,26 @@ bool Dataminer::Initialize()
 			{
 				Log("Mounting global.utoc");
 
-				auto GlobalReader = MountToc(GlobalUTocPath.string(), FGuid(), FAESKey());
-
-				if (!GlobalReader)
-					return;
-
-				Context->GlobalToc.Serialize(GlobalReader);
-
-				Log("Successfully mounted Global TOC");
+				MountToc(GlobalUTocPath.string());
 			});
 	}
 
 	this->MountAllPakFiles();
 
-	GlobalMountTask.wait();
+	if (GlobalMountTask.valid())
+		GlobalMountTask.get();
 
 	return bIsInitialized = true;
 }
 
 bool Dataminer::SubmitKey(const char* AesKeyString, const char* GuidString)
 {
+	if (!AesKeyString)
+		return false;
 	auto Guid = GuidString ? FGuid(GuidString) : FGuid();
 	auto Key = FAESKey(AesKeyString);
+	if (!Key.IsValid())
+		return false;
 
 	if (Context->EncryptionKeyManager.HasKey(Guid))
 	{
@@ -65,19 +66,20 @@ bool Dataminer::SubmitKey(const char* AesKeyString, const char* GuidString)
 
 	if (!bIsInitialized) return true; // if the pak manager hasn't been initialized yet, the key will get cached and used when the dataminer gets initialized
 
-	if (!UnmountedPaks.contains(Guid)) return false;
-
-	auto DynamicPakPath = UnmountedPaks[Guid];
-
-	if (MountPak(DynamicPakPath))
+	std::vector<std::string> Paths;
 	{
 		SCOPE_LOCK(MountCritSection);
-		UnmountedPaks.erase(Guid);
-
-		return true;
+		for (const auto& [Path, KeyGuid] : PendingMounts)
+			if (KeyGuid == Guid)
+				Paths.push_back(Path);
+		for (const auto& Path : Paths)
+			PendingMounts.erase(Path);
 	}
 
-	return false;
+	bool bMounted = false;
+	for (const auto& Path : Paths)
+		bMounted |= Path.ends_with(".utoc") ? !!MountToc(Path) : MountPak(Path);
+	return bMounted;
 }
 
 void Dataminer::SetVersionUE5(int Version)

@@ -1,8 +1,6 @@
 export module CPakParser.Core.FName;
 
 export import <string>;
-import <vector>;
-import CPakParser.Serialization.FArchive;
 
 export class FName
 {
@@ -52,5 +50,3 @@ public:
 		return Val;
 	}
 };
-
-export std::vector<std::string> LoadNameBatch(FArchive& Ar);

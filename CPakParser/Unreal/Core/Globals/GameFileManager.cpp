@@ -1,7 +1,13 @@
-#include "GameFileManager.h"
-
+#include "Core/Defines.h"
+#include "GameFileManagerConfig.h"
+#include "parallel_hashmap/phmap.h"
+#include <optional>
 #include <string>
 
+import CPakParser.Files.FileEntry;
+import CPakParser.Files.GameFileManager;
+import CPakParser.Files.GameFilePath;
+import CPakParser.Map;
 import CPakParser.Paks.PakEntryLocation;
 
 #if HASH_DIRECTORY_INDEX

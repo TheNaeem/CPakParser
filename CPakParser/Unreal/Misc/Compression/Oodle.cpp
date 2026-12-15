@@ -20,19 +20,20 @@ void Oodle::LoadDLL(const char* DllPath)
 	OodleLZ_Decompress = (OodleDecompressFunc)GetProcAddress(LoadLibraryA(DllPath), "OodleLZ_Decompress");
 }
 
-void Oodle::Decompress(const void* compressedData, intptr_t compressedSize, void* outDecompressedData, intptr_t decompressedSize)
+bool Oodle::Decompress(const void* compressedData, intptr_t compressedSize, void* outDecompressedData, intptr_t decompressedSize)
 {
 	if (!OodleLZ_Decompress)
 	{
-		throw std::exception("Oodle decompress is called despite the DLL not being loaded!");
+		LogError("Oodle decompress is called despite the DLL not being loaded!");
+		return false;
 	}
 
-	OodleLZ_Decompress(
+	return OodleLZ_Decompress(
 		compressedData,
 		compressedSize,
 		outDecompressedData,
 		decompressedSize,
-		1, 0, 0, NULL, 0, NULL, NULL, NULL, 0, 3);
+		1, 0, 0, NULL, 0, NULL, NULL, NULL, 0, 3) == decompressedSize;
 }
 
 int64_t Oodle::GetMaximumCompressedSize(int64_t InUncompressedSize)

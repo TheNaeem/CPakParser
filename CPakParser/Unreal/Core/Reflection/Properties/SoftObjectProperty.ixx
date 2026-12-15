@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.SoftObjectProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Paths.SoftObjectPath;
 
 export class FSoftObjectProperty : public FProperty

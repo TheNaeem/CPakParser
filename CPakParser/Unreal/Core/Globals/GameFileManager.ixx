@@ -1,30 +1,35 @@
-#pragma once
+module;
 
 #include "../Defines.h"
-#include "Misc/Hashing/Map.h"
-#include <string>;
-#include <vector>;
+#include "GameFileManagerConfig.h"
+#include "parallel_hashmap/phmap.h"
+
+export module CPakParser.Files.GameFileManager;
 
 import CPakParser.Files.FileEntry;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Files.GameFilePath;
-
-#define HASH_DIRECTORY_INDEX 1
+import CPakParser.Map;
+import <optional>;
+import <string>;
+import <vector>;
 
 #if HASH_DIRECTORY_INDEX
 
-typedef std::vector<std::pair<std::string, FFileEntryInfo>> FGameFileCollection;
-typedef TMap<uint32_t, FFileEntryInfo> FPakDirectory;
-typedef parallel_flat_hash_map<uint32_t, FPakDirectory> FDirectoryIndex;
+export typedef std::vector<std::pair<std::string, FFileEntryInfo>> FGameFileCollection;
+export typedef TMap<uint32_t, FFileEntryInfo> FPakDirectory;
+export typedef parallel_flat_hash_map<uint32_t, FPakDirectory> FDirectoryIndex;
 
 #else
 
-typedef std::vector<std::pair<std::string, FFileEntryInfo>> FGameFileCollection;
-typedef TMap<std::string, FFileEntryInfo> FPakDirectory;
-typedef parallel_flat_hash_map<std::string, FPakDirectory> FDirectoryIndex;
+export typedef std::vector<std::pair<std::string, FFileEntryInfo>> FGameFileCollection;
+export typedef TMap<std::string, FFileEntryInfo> FPakDirectory;
+export typedef parallel_flat_hash_map<std::string, FPakDirectory> FDirectoryIndex;
 
 #endif
 
+export extern "C++"
+{
 class FGameFileManager // TODO: FDirectoryIterator, FGameFileViewer
 {
 public:
@@ -59,3 +64,4 @@ private:
 
 	FDirectoryIndex FileLibrary;
 };
+}

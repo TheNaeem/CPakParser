@@ -1,7 +1,8 @@
 export module CPakParser.Math.IntPoint;
 
+import <cmath>;
 import <type_traits>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export template <typename InIntType>
 struct TIntPoint
@@ -170,7 +171,7 @@ struct TIntPoint
 	{
 		int64_t LocalX64 = (int64_t)X;
 		int64_t LocalY64 = (int64_t)Y;
-		return IntType(sqrt(double(LocalX64 * LocalX64 + LocalY64 * LocalY64)));
+		return IntType(std::sqrt(double(LocalX64 * LocalX64 + LocalY64 * LocalY64)));
 	}
 	IntType SizeSquared() const
 	{

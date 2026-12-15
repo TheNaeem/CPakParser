@@ -3,7 +3,7 @@ export module CPakParser.Serialization.BorrowedArchive;
 import <vector>;
 import "Misc/Multithreading/Lock.h";
 import CPakParser.Files.DiskFile;
-export import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 
 export class FBorrowedArchive final // TODO: how to implement this across Tocs and Paks
 {

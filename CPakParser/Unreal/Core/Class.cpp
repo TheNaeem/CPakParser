@@ -1,5 +1,5 @@
-import CPakParser.Core.UObject;
-import CPakParser.Serialization.FArchive;
+module CPakParser.Core;
+
 import CPakParser.Logging;
 import CPakParser.Serialization.Unversioned;
 

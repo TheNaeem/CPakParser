@@ -1,6 +1,6 @@
 export module CPakParser.Names.MappedName;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <cstdint>;
 
 export class FMappedName

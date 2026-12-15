@@ -20,27 +20,19 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Unreal\Core\Defines.h" />
-    <ClInclude Include="Unreal\Core\Globals\GameFileManager.h" />
-    <ClInclude Include="Unreal\Core\Globals\GlobalContext.h" />
-    <ClInclude Include="Unreal\Core\Reflection\Mappings.h" />
-    <ClInclude Include="Unreal\Core\Reflection\Properties\PropertyTypes.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Toc\IoStoreToc.h" />
-    <ClInclude Include="Unreal\Files\Paks\PakReader.h" />
-    <ClInclude Include="Unreal\Misc\Encryption\EncryptionKeyManager.h" />
-    <ClInclude Include="Unreal\Misc\Hashing\Map.h" />
-    <ClInclude Include="Unreal\Misc\Localization\Localization.h" />
+    <ClInclude Include="Unreal\Core\Globals\GameFileManagerConfig.h" />
     <ClInclude Include="Unreal\Misc\Multithreading\Lock.h" />
     <ClInclude Include="Unreal\Misc\Versioning\CustomVersion.h" />
-    <ClInclude Include="Dataminer\Dataminer.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Toc\GlobalTocData.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Container\IoContainer.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Container\IoContainerHeader.h" />
-    <ClInclude Include="Unreal\Files\IOStore\Misc\IoStoreReader.h" />
+    <ClInclude Include="Dataminer\VersionConstants.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Dataminer\DataminerInitialization.cpp" />
+    <ClCompile Include="Dataminer\Dataminer.ixx" />
     <ClCompile Include="Dataminer\DataminerLoading.cpp" />
     <ClCompile Include="Logging.ixx" />
+    <ClCompile Include="Unreal\Core\ArchiveDeclarations.ixx" />
+    <ClCompile Include="Unreal\Core\Core.ixx" />
+    <ClCompile Include="Unreal\Core\ForwardDeclarations.ixx" />
     <ClCompile Include="Unreal\Core\Names\MappedName.ixx" />
     <ClCompile Include="Unreal\Core\Names\Name.cpp" />
     <ClCompile Include="Unreal\Core\Names\Name.ixx" />
@@ -48,6 +40,7 @@
     <ClCompile Include="Unreal\Core\Names\SmartName.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\FProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Mappings.cpp" />
+    <ClCompile Include="Unreal\Core\Reflection\Mappings.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\ArrayProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\BoolProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\DelegateProperty.ixx" />
@@ -56,6 +49,8 @@
     <ClCompile Include="Unreal\Core\Reflection\Properties\NameProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\NumericProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\ObjectProperty.ixx" />
+    <ClCompile Include="Unreal\Core\Reflection\Properties\OptionalProperty.ixx" />
+    <ClCompile Include="Unreal\Core\Reflection\Properties\PropertyTypes.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\SetProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\SoftObjectProperty.ixx" />
     <ClCompile Include="Unreal\Core\Reflection\Properties\StrProperty.ixx" />
@@ -71,14 +66,21 @@
     <ClCompile Include="Unreal\Files\FileEntry.ixx" />
     <ClCompile Include="Unreal\Files\GameFilePath.cpp" />
     <ClCompile Include="Unreal\Files\GameFilePath.ixx" />
+    <ClCompile Include="Unreal\Core\Globals\GameFileManager.ixx" />
+    <ClCompile Include="Unreal\Core\Globals\GlobalContext.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainer.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Container\IoContainer.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainerHeader.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Container\IoContainerHeader.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainerId.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoChunkId.ixx" />
+    <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoDirectoryIndex.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoOffsetAndLength.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\ScriptObjectEntry.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoTocResource.ixx" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\IoStoreToc.ixx" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\GlobalTocData.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\TocCompressedBlock.ixx" />
     <ClCompile Include="Unreal\Files\Packaging\LazyPackageObject.ixx" />
     <ClCompile Include="Unreal\Files\Packaging\Package.ixx" />
@@ -105,6 +107,7 @@
     <ClCompile Include="Unreal\Misc\Encryption\AES.cpp" />
     <ClCompile Include="Unreal\Misc\Encryption\AES.ixx" />
     <ClCompile Include="Unreal\Misc\Encryption\EncryptionKeyManager.cpp" />
+    <ClCompile Include="Unreal\Misc\Encryption\EncryptionKeyManager.ixx" />
     <ClCompile Include="Unreal\Misc\Guid.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\CityHash.cpp" />
     <ClCompile Include="Unreal\Core\Class.cpp" />
@@ -112,8 +115,10 @@
     <ClCompile Include="Dataminer\DataminerMounting.cpp" />
     <ClCompile Include="Unreal\Misc\Hashing\CityHash.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\IoChunkHash.ixx" />
+    <ClCompile Include="Unreal\Misc\Hashing\Map.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\ShaHash.ixx" />
     <ClCompile Include="Unreal\Misc\Localization\Localization.cpp" />
+    <ClCompile Include="Unreal\Misc\Localization\Localization.ixx" />
     <ClCompile Include="Unreal\Misc\Localization\Text.ixx" />
     <ClCompile Include="Unreal\Misc\MathUtil.ixx" />
     <ClCompile Include="Unreal\Misc\Paths\SoftObjectPath.ixx" />
@@ -141,6 +146,7 @@
     <ClCompile Include="Unreal\Misc\Compression\Oodle.cpp" />
     <ClCompile Include="Unreal\Files\Paks\PakFile.cpp" />
     <ClCompile Include="Unreal\Files\Paks\PakReader.cpp" />
+    <ClCompile Include="Unreal\Files\Paks\PakReader.ixx" />
     <ClCompile Include="Unreal\Misc\Localization\Text.cpp" />
     <ClCompile Include="Unreal\Core\UObject.cpp" />
     <ClCompile Include="Unreal\Files\Packaging\Zen\ZenPackage.cpp" />
@@ -192,13 +198,13 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>StaticLibrary</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>StaticLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>

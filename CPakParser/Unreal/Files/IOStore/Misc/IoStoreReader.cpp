@@ -1,16 +1,22 @@
-#include "IoStoreReader.h"
-
-#include "Core/Globals/GlobalContext.h"
+#include "Core/Defines.h"
 #include "Misc/Multithreading/Lock.h"
-#include "../Toc/IoStoreToc.h"
-#include <sstream>
+#include "parallel_hashmap/phmap.h"
+#include <utility>
 
 import CPakParser.Files.FileEntry;
+import CPakParser.Core.GlobalContext;
+import CPakParser.Files.GameFileManager;
+import CPakParser.IOStore.ChunkId;
+import CPakParser.IOStore.Container;
 import CPakParser.IOStore.DirectoryIndex;
+import CPakParser.IOStore.OffsetAndLength;
+import CPakParser.IOStore.Reader;
+import CPakParser.IOStore.Toc;
 import CPakParser.Serialization.FileReader;
 import CPakParser.Serialization.MemoryReader;
-import CPakParser.Compression;
+import CPakParser.Compression.Oodle;
 import CPakParser.IOStore.TocResource;
+import CPakParser.Encryption.AES;
 import CPakParser.Logging;
 
 bool FIoStoreReader::IsEncrypted() const
@@ -18,347 +24,231 @@ bool FIoStoreReader::IsEncrypted() const
 	return Container.TocResource->Header.IsEncrypted();
 }
 
-static constexpr bool bPerfectHashingEnabled = true;
-
-FIoOffsetAndLength FIoStoreReader::FindChunkInternal(FIoChunkId& ChunkId)
+FIoStoreReader::FIoStoreReader(TSharedPtr<FIoStoreToc> InToc)
+	: Toc(InToc)
 {
-	if (!bHasPerfectHashMap)
-		return TocImperfectHashMapFallback[ChunkId];
-
-	auto ChunkCount = uint32_t(Container.TocResource->ChunkIds.size());
-
-	if (!ChunkCount) return FIoOffsetAndLength();
-
-	auto SeedCount = Container.TocResource->ChunkPerfectHashSeeds.size();
-	auto SeedIndex = FIoStoreTocResource::HashChunkIdWithSeed(0, ChunkId) % SeedCount;
-
-	int32_t Seed = Container.TocResource->ChunkPerfectHashSeeds[SeedIndex];
-	if (!Seed) return FIoOffsetAndLength();
-
-	uint32_t Slot;
-	if (Seed < 0)
-	{
-		auto SeedAsIndex = static_cast<uint32_t>(-Seed - 1);
-		if (SeedAsIndex < ChunkCount)
-		{
-			Slot = static_cast<uint32_t>(SeedAsIndex);
-		}
-		else return TocImperfectHashMapFallback[ChunkId];
-	}
-	else Slot = FIoStoreTocResource::HashChunkIdWithSeed(static_cast<uint32_t>(Seed), ChunkId) % ChunkCount;
-
-	if (Container.TocResource->ChunkIds[Slot] != ChunkId)
-		return FIoOffsetAndLength();
-
-	return Container.TocResource->ChunkOffsetLengths[Slot];
+	Container.TocResource = InToc->GetResource();
+	Container.FilePath = Container.TocResource->TocPath;
+	Container.FilePath.resize(Container.FilePath.size() - sizeof(".utoc") + 1);
 }
 
-void FIoStoreReader::ReadContainerHeader()
+bool FIoStoreReader::ReadContainerHeader(bool bAllowMissing)
 {
-	auto TocRsrc = Container.TocResource;
-
-	auto HeaderChunkId = FIoChunkId(TocRsrc->Header.ContainerId.Value(), 0, EIoChunkType::ContainerHeader);
-	auto OffsetAndLength = FindChunkInternal(HeaderChunkId);
-
+	auto& TocResource = *Container.TocResource;
+	FIoChunkId ChunkId(TocResource.Header.ContainerId.Value(), 0, EIoChunkType::ContainerHeader);
+	auto OffsetAndLength = Toc.lock()->GetOffsetAndLength(ChunkId);
 	if (!OffsetAndLength.IsValid())
-	{
-		LogWarn("Container header chunk not found %s", this->Container.FilePath.c_str());
-		return;
-	}
+		return bAllowMissing;
 
-	auto CompressionBlockSize = TocRsrc->Header.CompressionBlockSize;
-	auto Offset = OffsetAndLength.GetOffset();
-	auto Size = OffsetAndLength.GetLength();
-	auto RequestEndOffset = Offset + Size;
-	auto RequestBeginBlockIndex = int32_t(Offset / CompressionBlockSize);
-	auto RequestEndBlockIndex = int32_t((RequestEndOffset - 1) / CompressionBlockSize);
+	auto Buffer = Read(OffsetAndLength);
+	if (!Buffer)
+		return false;
 
-	auto CompressionBlockEntry = &TocRsrc->CompressionBlocks[RequestBeginBlockIndex];
-	auto PartitionIndex = int32_t(CompressionBlockEntry->GetOffset() / TocRsrc->Header.PartitionSize);
-	auto RawOffset = CompressionBlockEntry->GetOffset() % TocRsrc->Header.PartitionSize;
-
-	auto BufSize = Align(Size, FAESKey::AESBlockSize);
-
-	auto IoBuffer = std::make_unique<uint8_t[]>(BufSize);
-
-	{
-		auto ContainerFileHandle = FFileReader(Container.Partitions[PartitionIndex].FilePath.c_str());
-
-		if (!ContainerFileHandle.IsValid())
-			LogError("Failed to open container file for TOC"); 
-
-		ContainerFileHandle.Seek(RawOffset);
-		ContainerFileHandle.Serialize(IoBuffer.get(), BufSize);
-	}
-
-	const bool bSigned = EnumHasAnyFlags(TocRsrc->Header.ContainerFlags, EIoContainerFlags::Signed);
-	const bool bEncrypted = Container.EncryptionKey.IsValid();
-
-	if (bEncrypted)
-	{
-		uint8_t* BlockData = IoBuffer.get();
-
-		for (auto CompressedBlockIndex = RequestBeginBlockIndex; CompressedBlockIndex <= RequestEndBlockIndex; ++CompressedBlockIndex)
-		{
-			CompressionBlockEntry = &TocRsrc->CompressionBlocks[CompressedBlockIndex];
-
-			const auto BlockSize = Align(CompressionBlockEntry->GetCompressedSize(), FAESKey::AESBlockSize);
-
-			Container.EncryptionKey.DecryptData(BlockData, uint32_t(BlockSize));
-
-			BlockData += BlockSize;
-		}
-	}
-
-	FMemoryReader Ar(IoBuffer.get(), BufSize );
+	FMemoryReader Ar(Buffer.get(), OffsetAndLength.GetLength());
 	Ar << Container.Header;
-}
-
-FIoStoreReader::FIoStoreReader(TSharedPtr<FIoStoreToc> InToc, std::atomic_int32_t& PartitionIndex)
-{
-	Toc = InToc;
-
-	auto TocPtr = Toc.lock();
-
-	if (!TocPtr)
-	{
-		LogError("Toc weak pointer passed into FIoStoreReader is invalid!");
-		return;
-	}
-
-	auto TocRsrc = TocPtr->GetResource();
-
-	std::string_view ContainerPathView(TocRsrc->TocPath);
-
-	if (!ContainerPathView.ends_with(".utoc"))
-	{
-		LogError("%s was not a .utoc file", ContainerPathView.data());
-		return;
-	}
-
-	auto BasePathView = ContainerPathView.substr(0, ContainerPathView.length() - 5);
-
-	Container.TocResource = TocRsrc;
-	Container.FilePath = BasePathView;
-	Container.Partitions.resize(TocRsrc->Header.PartitionCount);
-
-	for (uint32_t PartitionIndex = 0; PartitionIndex < TocRsrc->Header.PartitionCount; ++PartitionIndex)
-	{
-		FFileIoStoreContainerFilePartition& Partition = Container.Partitions[PartitionIndex];
-
-		std::stringstream ContainerFilePath;
-		ContainerFilePath << BasePathView;
-
-		if (PartitionIndex > 0)
-		{
-			ContainerFilePath << "_s" << PartitionIndex;
-		}
-
-		ContainerFilePath << ".ucas";
-		Partition.FilePath = ContainerFilePath.str();
-
-		ContainerFilePath.flush();
-
-		if (!Partition.OpenContainer(Partition.FilePath.c_str()))
-		{
-			LogError("Failed to open IoStore container file %s", Partition.FilePath.c_str());
-			return;
-		}
-
-		Partition.ContainerFileIndex = PartitionIndex;
-	}
-
-	if (bPerfectHashingEnabled && !TocRsrc->ChunkPerfectHashSeeds.empty())
-	{
-		for (auto ChunkIndexWithoutPerfectHash : TocRsrc->ChunkIndicesWithoutPerfectHash)
-		{
-			TocImperfectHashMapFallback.insert_or_assign(
-				TocRsrc->ChunkIds[ChunkIndexWithoutPerfectHash],
-				TocRsrc->ChunkOffsetLengths[ChunkIndexWithoutPerfectHash]);
-		}
-
-		bHasPerfectHashMap = true;
-	}
-	else
-	{
-		for (uint32_t ChunkIndex = 0; ChunkIndex < TocRsrc->Header.TocEntryCount; ++ChunkIndex)
-			TocImperfectHashMapFallback.insert_or_assign(TocRsrc->ChunkIds[ChunkIndex], TocRsrc->ChunkOffsetLengths[ChunkIndex]);
-
-		bHasPerfectHashMap = false;
-	}
+	return Container.Header.IsValid() && Container.Header.ContainerId.Value() == TocResource.Header.ContainerId.Value();
 }
 
 TUniquePtr<uint8_t[]> FIoStoreReader::Read(FIoChunkId ChunkId)
 {
-	auto OaL = Toc.lock()->GetOffsetAndLength(ChunkId);
-
-	if (!OaL.IsValid())
-		return nullptr;
-
-	return Read(OaL);
+	auto OffsetAndLength = Toc.lock()->GetOffsetAndLength(ChunkId);
+	return OffsetAndLength.IsValid() ? Read(OffsetAndLength) : nullptr;
 }
 
-void FIoStoreReader::Read(uint64_t Offset, uint64_t Len, uint8_t* OutBuffer) // TODO: make this async; look into StartAsyncRead
+bool FIoStoreReader::Read(uint64_t Offset, uint64_t Length, uint8_t* OutBuffer)
 {
-	auto TocPtr = Toc.lock();
-	auto TocResource = TocPtr->GetResource();
+	auto& TocResource = *Container.TocResource;
+	const auto& Header = TocResource.Header;
+	const auto BlockSize = Header.CompressionBlockSize;
+	if (Length == 0)
+		return true;
+	if (Offset > MAX_uint64 - Length || (Offset + Length - 1) / BlockSize >= TocResource.CompressionBlocks.size())
+		return false;
 
-	auto CompressionBlockSize = TocResource->Header.CompressionBlockSize;
-
-	auto FirstBlockIndex = Offset / CompressionBlockSize;
-	auto LastBlockIndex = (Align(Offset + Len, CompressionBlockSize) - 1) / CompressionBlockSize;
-	auto BlockCount = LastBlockIndex - FirstBlockIndex + 1;
-
-	if (!BlockCount)
-		return;
-
-	auto& FirstBlock = TocResource->CompressionBlocks[FirstBlockIndex];
-	auto& LastBlock = TocResource->CompressionBlocks[LastBlockIndex];
-
-	auto PartitionIndex = static_cast<int32_t>(FirstBlock.GetOffset() / TocResource->Header.PartitionSize);
-
-	auto ReadStartOffset = FirstBlock.GetOffset() % TocResource->Header.PartitionSize;
-	auto ReadEndOffset = (LastBlock.GetOffset() + Align(LastBlock.GetCompressedSize(), FAESKey::AESBlockSize)) % TocResource->Header.PartitionSize;
-
-	auto CompressedSize = ReadEndOffset - ReadStartOffset;
-
-	auto CompressedBuf = std::make_unique<uint8_t[]>(CompressedSize);
-
-	Read(PartitionIndex, ReadStartOffset, CompressedSize, CompressedBuf.get());
-
-	uint64_t CompressedOffset = 0;
-	uint64_t DecompressedOffset = 0;
-	uint64_t OffsetInBlock = Offset % CompressionBlockSize;
-	uint64_t RemainingSize = Len;
-
-	for (auto i = FirstBlockIndex; i <= LastBlockIndex; ++i)
+	std::vector<uint8_t> Compressed;
+	std::vector<uint8_t> Decompressed;
+	const bool bEncrypted = Header.IsEncrypted();
+	for (auto BlockIndex = Offset / BlockSize; Length; ++BlockIndex)
 	{
-		auto CompressedData = CompressedBuf.get() + CompressedOffset;
-		auto DecompressedData = OutBuffer + CompressedOffset;
+		auto& Block = TocResource.CompressionBlocks[BlockIndex];
+		const auto MethodIndex = Block.GetCompressionMethodIndex();
+		const auto CompressedSize = Block.GetCompressedSize();
+		const auto UncompressedSize = Block.GetUncompressedSize();
+		const auto OffsetInBlock = Offset % BlockSize;
+		if (MethodIndex >= TocResource.CompressionMethods.size() || OffsetInBlock >= UncompressedSize || UncompressedSize > BlockSize)
+			return false;
 
-		auto& CompressionBlock = TocResource->CompressionBlocks[i];
+		const auto CopySize = std::min(Length, UncompressedSize - OffsetInBlock);
+		if (CopySize < Length && UncompressedSize != BlockSize)
+			return false;
 
-		auto BlockCompressedSize = Align(CompressionBlock.GetCompressedSize(), FAESKey::AESBlockSize);
-		auto UncompressedSize = CompressionBlock.GetUncompressedSize();
+		const auto RawSize = bEncrypted ? Align(CompressedSize, FAESKey::AESBlockSize) : CompressedSize;
+		const auto PartitionIndex = Block.GetOffset() / Header.PartitionSize;
+		const auto PartitionOffset = Block.GetOffset() % Header.PartitionSize;
+		if (PartitionIndex >= Container.Partitions.size() || RawSize == 0)
+			return false;
 
-		auto& CompressionMethod = TocResource->GetBlockCompressionMethod(CompressionBlock);
-
-		if (TocResource->Header.IsEncrypted())
+		if (!MethodIndex && CompressedSize != UncompressedSize)
+			return false;
+		if (!MethodIndex && !bEncrypted)
 		{
-			TocPtr->GetEncryptionKey().DecryptData(CompressedData, BlockCompressedSize);
-		}
-
-		if (CompressionMethod.empty())
-		{
-			memcpyfst(DecompressedData, CompressedData + OffsetInBlock, UncompressedSize - OffsetInBlock);
-		}
-		else if (OffsetInBlock || RemainingSize < UncompressedSize)
-		{
-			// TODO: is this really necessary? give this another look
-			std::vector<uint8_t> TempBuffer(UncompressedSize);
-			FCompression::DecompressMemory(CompressionMethod, TempBuffer.data(), UncompressedSize, CompressedData, CompressionBlock.GetCompressedSize());
-
-			auto CopySize = std::min(UncompressedSize - OffsetInBlock, RemainingSize);
-			memcpyfst(DecompressedData, TempBuffer.data() + OffsetInBlock, CopySize);
+			if (!ReadPartition(uint32_t(PartitionIndex), PartitionOffset + OffsetInBlock, CopySize, OutBuffer))
+				return false;
 		}
 		else
 		{
-			FCompression::DecompressMemory(CompressionMethod, DecompressedData, UncompressedSize, CompressedData, BlockCompressedSize);
-		}
+			Compressed.resize(RawSize);
+			if (!ReadPartition(uint32_t(PartitionIndex), PartitionOffset, RawSize, Compressed.data()))
+				return false;
+			if (bEncrypted)
+			{
+				auto IV = Header.EncryptionMethod == EIoEncryptionMethod::AES_CTR ? &TocResource.EncryptionIVs[BlockIndex] : nullptr;
+				if (!Container.EncryptionKey.DecryptData(Compressed.data(), RawSize, Header.EncryptionMethod, IV))
+					return false;
+			}
 
-		CompressedOffset += BlockCompressedSize;
-		DecompressedOffset += UncompressedSize;
-		RemainingSize -= UncompressedSize;
-		OffsetInBlock = 0;
+			if (!MethodIndex)
+				memcpyfst(OutBuffer, Compressed.data() + OffsetInBlock, CopySize);
+			else
+			{
+				const auto& Method = TocResource.CompressionMethods[MethodIndex];
+				if (Method != "Oodle")
+					return false;
+
+				auto Target = OutBuffer;
+				if (OffsetInBlock || CopySize != UncompressedSize)
+				{
+					Decompressed.resize(UncompressedSize);
+					Target = Decompressed.data();
+				}
+				if (!Oodle::Decompress(Compressed.data(), CompressedSize, Target, UncompressedSize))
+					return false;
+				if (Target != OutBuffer)
+					memcpyfst(OutBuffer, Target + OffsetInBlock, CopySize);
+			}
+		}
+		Length -= CopySize;
+		Offset += CopySize;
+		OutBuffer += CopySize;
 	}
+	return true;
 }
 
-void FIoStoreReader::Read(int32_t InPartitionIndex, int64_t Offset, int64_t Len, uint8_t* OutBuffer) // TODO: inline this
+bool FIoStoreReader::ReadPartition(uint32_t PartitionIndex, uint64_t Offset, uint64_t Length, uint8_t* OutBuffer)
 {
+	auto& Partition = Container.Partitions[PartitionIndex];
+	if (Offset > Partition.FileSize || Length > Partition.FileSize - Offset)
+		return false;
 	SCOPE_LOCK(Lock);
-
-	Container.Partitions[InPartitionIndex].Ar->Seek(Offset);
-	Container.Partitions[InPartitionIndex].Ar->Serialize(OutBuffer, Len);
+	auto& Reader = static_cast<FFileReader&>(*Partition.Ar);
+	if (Reader.Tell() != Offset)
+		Reader.Seek(Offset);
+	Reader.Serialize(OutBuffer, Length);
+	return Reader.IsValid();
 }
 
-void FIoStoreReader::ParseDirectoryIndex(FIoDirectoryIndexResource& DirectoryIndex, FGameFileManager& GameFiles, std::string& Path, uint32_t DirectoryIndexHandle)
+static bool ValidateDirectoryIndex(const FIoDirectoryIndexResource& Index, size_t ChunkCount)
 {
-	static constexpr uint32_t InvalidHandle = ~uint32_t(0);
+	constexpr uint32_t Invalid = ~uint32_t(0);
+	if (Index.DirectoryEntries.empty())
+		return Index.FileEntries.empty();
 
-	uint32_t File = DirectoryIndex.DirectoryEntries[DirectoryIndexHandle].FirstFileEntry;
-
-	while (File != InvalidHandle)
+	std::vector<uint8_t> VisitedDirs(Index.DirectoryEntries.size());
+	std::vector<uint8_t> VisitedFiles(Index.FileEntries.size());
+	std::vector<uint32_t> Pending{0};
+	while (!Pending.empty())
 	{
-		auto& FileEntry = DirectoryIndex.FileEntries[File];
-		auto& FileName = DirectoryIndex.StringTable[FileEntry.Name];
-		auto FullDir = DirectoryIndex.MountPoint + Path;
+		auto Directory = Pending.back();
+		Pending.pop_back();
+		if (Directory >= VisitedDirs.size() || VisitedDirs[Directory]++)
+			return false;
 
-		if (FileName.ends_with('\0'))
-			FileName.pop_back();
-
-		FFileEntryInfo Entry(FileEntry.UserData);
-		Entry.SetOwningFile(Toc.lock().get());
-
-		GameFiles.AddFile(FullDir, FileName, Entry);
-
-		File = FileEntry.NextFileEntry;
+		auto& Entry = Index.DirectoryEntries[Directory];
+		if (Entry.Name >= Index.StringTable.size() && (Directory || Entry.Name != Invalid))
+			return false;
+		if (Entry.NextSiblingEntry != Invalid)
+			Pending.push_back(Entry.NextSiblingEntry);
+		if (Entry.FirstChildEntry != Invalid)
+			Pending.push_back(Entry.FirstChildEntry);
+		for (auto File = Entry.FirstFileEntry; File != Invalid; File = Index.FileEntries[File].NextFileEntry)
+		{
+			if (File >= VisitedFiles.size() || VisitedFiles[File]++)
+				return false;
+			auto& FileEntry = Index.FileEntries[File];
+			if (FileEntry.Name >= Index.StringTable.size() || FileEntry.UserData >= ChunkCount)
+				return false;
+		}
 	}
-
-	auto Child = DirectoryIndex.DirectoryEntries[DirectoryIndexHandle].FirstChildEntry;
-
-	while (Child != InvalidHandle)
-	{
-		auto& Entry = DirectoryIndex.DirectoryEntries[Child];
-
-		auto ChildDirPath = Path + DirectoryIndex.StringTable[Entry.Name];
-		ChildDirPath[ChildDirPath.size() - 1] = '/'; //replace null terminator with path divider 
-
-		uint32_t File = DirectoryIndex.DirectoryEntries[DirectoryIndexHandle].FirstFileEntry;
-
-		ParseDirectoryIndex(DirectoryIndex, GameFiles, ChildDirPath, Child);
-
-		Child = Entry.NextSiblingEntry;
-	}
+	return true;
 }
 
-void FIoStoreReader::Initialize(TSharedPtr<GContext> Context, bool bSerializeDirectoryIndex)
+bool FIoStoreReader::Initialize(const FAESKey& Key, bool bAllowMissingHeader)
 {
+	auto& TocResource = *Container.TocResource;
+	const auto& Header = TocResource.Header;
+	Container.EncryptionKey = Key;
+	if (!TocResource.bIsValid || (Header.IsEncrypted() && !Key.IsValid()))
+		return false;
+
+	Container.Partitions.resize(Header.PartitionCount);
+	for (uint32_t Index = 0; Index < Header.PartitionCount; ++Index)
+	{
+		auto& Partition = Container.Partitions[Index];
+		auto Path = Container.FilePath;
+		if (Index)
+			Path += "_s" + std::to_string(Index);
+		Path += ".ucas";
+		if (!Partition.OpenContainer(Path.c_str()))
+		{
+			LogError("Failed to open IoStore container file %s", Path.c_str());
+			return false;
+		}
+	}
+
+	auto& IndexBytes = TocResource.DirectoryIndexBuffer;
+	if (!IndexBytes.empty())
+	{
+		auto IV = Header.EncryptionMethod == EIoEncryptionMethod::AES_CTR ? &TocResource.EncryptionIVs.back() : nullptr;
+		if (Header.IsEncrypted() && !Key.DecryptData(IndexBytes.data(), IndexBytes.size(), Header.EncryptionMethod, IV))
+			return false;
+		FMemoryReader Ar(IndexBytes);
+		if (!DirectoryIndex.Read(Ar) || !ValidateDirectoryIndex(DirectoryIndex, Header.TocEntryCount))
+		{
+			LogError("Invalid IoStore directory index: %s", TocResource.TocPath.c_str());
+			return false;
+		}
+	}
+
+	return ReadContainerHeader(bAllowMissingHeader);
+}
+
+void FIoStoreReader::MountDirectoryIndex(FGameFileManager& GameFiles)
+{
+	if (DirectoryIndex.DirectoryEntries.empty())
+		return;
+
+	constexpr uint32_t Invalid = ~uint32_t(0);
 	auto TocPtr = Toc.lock();
-
-	TocPtr->SetReader(shared_from_this());
-	auto TocResource = TocPtr->GetResource();
-
-	Ar = std::make_unique<FFileReader>(TocResource->TocPath.c_str());
-
-	FAESKey Key;
-	Context->EncryptionKeyManager.GetKey(TocResource->Header.EncryptionKeyGuid, Key);
-	TocPtr->SetKey(Key);
-
-	if (bSerializeDirectoryIndex &&
-		EnumHasAnyFlags(TocResource->Header.ContainerFlags, EIoContainerFlags::Indexed) &&
-		TocResource->DirectoryIndexBuffer.size() > 0)
+	GameFiles.Reserve(DirectoryIndex.FileEntries.size());
+	std::vector<std::pair<uint32_t, std::string>> Pending{{0, DirectoryIndex.MountPoint}};
+	while (!Pending.empty())
 	{
-		if (TocResource->Header.IsEncrypted() && Context->EncryptionKeyManager.HasKey(TocResource->Header.EncryptionKeyGuid))
+		auto [Directory, Path] = std::move(Pending.back());
+		Pending.pop_back();
+		auto& Entry = DirectoryIndex.DirectoryEntries[Directory];
+		if (Entry.NextSiblingEntry != Invalid)
+			Pending.emplace_back(Entry.NextSiblingEntry, Path);
+		if (Entry.Name != Invalid)
+			Path += DirectoryIndex.StringTable[Entry.Name] + "/";
+		if (Entry.FirstChildEntry != Invalid)
+			Pending.emplace_back(Entry.FirstChildEntry, Path);
+		for (auto File = Entry.FirstFileEntry; File != Invalid; File = DirectoryIndex.FileEntries[File].NextFileEntry)
 		{
-			TocPtr->GetEncryptionKey().DecryptData(TocResource->DirectoryIndexBuffer.data(), uint32_t(TocResource->DirectoryIndexBuffer.size()));
+			auto& FileEntry = DirectoryIndex.FileEntries[File];
+			FFileEntryInfo Info(FileEntry.UserData);
+			Info.SetOwningFile(TocPtr.get());
+			GameFiles.AddFile(Path, DirectoryIndex.StringTable[FileEntry.Name], Info);
 		}
-
-		FMemoryReader DirectoryIndexReader(TocResource->DirectoryIndexBuffer);
-
-		FIoDirectoryIndexResource DirectoryIndex;
-		DirectoryIndexReader << DirectoryIndex;
-
-		if (!DirectoryIndex.DirectoryEntries.size())
-		{
-			LogWarn("Directory index has 0 files.");
-			return;
-		}
-
-		DirectoryIndex.MountPoint.pop_back();
-
-		Context->FilesManager.Reserve(DirectoryIndex.FileEntries.size());
-
-		std::string _ = "";
-		this->ParseDirectoryIndex(DirectoryIndex, Context->FilesManager, _);
 	}
+	DirectoryIndex = {};
 }

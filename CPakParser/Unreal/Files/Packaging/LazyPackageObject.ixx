@@ -1,6 +1,6 @@
 export module CPakParser.Packaging.LazyPackage;
 
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 import CPakParser.Package.Id;
 
 export class ULazyPackageObject : public UObject

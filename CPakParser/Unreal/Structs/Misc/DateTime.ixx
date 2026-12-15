@@ -1,6 +1,6 @@
 export module CPakParser.Structs.DateTime;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FDateTime
 {

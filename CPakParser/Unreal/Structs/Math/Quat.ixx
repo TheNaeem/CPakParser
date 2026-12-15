@@ -1,7 +1,7 @@
 ﻿export module CPakParser.Math.Quat;
 
 import <type_traits>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Structs.Math;
 
 export template <typename T>

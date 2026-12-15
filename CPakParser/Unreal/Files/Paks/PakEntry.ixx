@@ -1,5 +1,7 @@
 export module CPakParser.Paks.PakEntry;
 
+import CPakParser.Core;
+import CPakParser.Encryption.AES;
 import <vector>;
 
 export struct FPakCompressedBlock
@@ -17,7 +19,7 @@ export struct FPakCompressedBlock
 		return !(*this == B);
 	}
 
-	friend class FArchive& operator<<(FArchive& Ar, FPakCompressedBlock& Block);
+	friend FArchive& operator<<(FArchive& Ar, FPakCompressedBlock& Block);
 };
 
 export struct FPakEntry
@@ -36,6 +38,7 @@ export struct FPakEntry
 	uint32_t CompressionBlockSize;
 	uint32_t CompressionMethodIndex;
 	uint8_t Flags;
+	FIoEncryptionIV EncryptionIV;
 	mutable bool Verified;
 
 	__forceinline void SetFlag(uint8_t InFlag, bool bValue)
@@ -62,5 +65,5 @@ export struct FPakEntry
 	__forceinline void SetDeleteRecord(bool bDeleteRecord) { SetFlag(Flag_Deleted, bDeleteRecord); }
 
 	int64_t GetSerializedSize(int32_t Version) const;
-	void Serialize(class FArchive& Ar, int32_t Version);
+	void Serialize(FArchive& Ar, int32_t Version);
 };

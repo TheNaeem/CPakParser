@@ -1,5 +1,6 @@
 #include <sstream>
 #include <iomanip>
+#include <cstring>
 
 import CPakParser.Encryption.AES;
 
@@ -279,12 +280,15 @@ FAESKey::FAESKey()
 	memset(Key, 0, KeySize);
 }
 
-FAESKey::FAESKey(std::string KeyHexString)
+FAESKey::FAESKey(std::string KeyHexString) : FAESKey()
 {
 	if (KeyHexString.starts_with("0x"))
 		KeyHexString.erase(0, 2);
 
-	for (unsigned int i = 0; i < KeyHexString.length() / 2; i++)
+	if (KeyHexString.size() != 2 * KeySize || KeyHexString.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+		return;
+
+	for (unsigned int i = 0; i < KeySize; i++)
 	{
 		Key[i] = static_cast<uint8_t>(strtol(KeyHexString.substr(i * 2, 2).c_str(), NULL, 16));
 	}
@@ -320,6 +324,78 @@ std::string FAESKey::ToString()
 bool FAESKey::operator==(const FAESKey& Other) const
 {
 	return memcmp(Key, Other.Key, KeySize) == 0;
+}
+
+static uint8_t AesDouble(uint8_t Value)
+{
+	return uint8_t((Value << 1) ^ ((Value & 0x80) ? 0x1b : 0));
+}
+
+static void EncryptCounter(uint8_t* Block, const FAesExpandedKey& ExpandedKey)
+{
+	auto RoundKey = reinterpret_cast<const uint8_t*>(ExpandedKey.Key);
+	for (int Index = 0; Index < 16; ++Index)
+		Block[Index] ^= RoundKey[Index];
+
+	for (int Round = 1; Round <= AES256_ROUND_COUNT; ++Round)
+	{
+		RoundKey += 16;
+		uint8_t Next[16];
+		for (int Column = 0; Column < 4; ++Column)
+		{
+			uint8_t A = AesSbox[Block[4 * Column]];
+			uint8_t B = AesSbox[Block[4 * ((Column + 1) & 3) + 1]];
+			uint8_t C = AesSbox[Block[4 * ((Column + 2) & 3) + 2]];
+			uint8_t D = AesSbox[Block[4 * ((Column + 3) & 3) + 3]];
+			if (Round != AES256_ROUND_COUNT)
+			{
+				uint8_t Sum = A ^ B ^ C ^ D;
+				uint8_t First = A;
+				A ^= Sum ^ AesDouble(A ^ B);
+				B ^= Sum ^ AesDouble(B ^ C);
+				C ^= Sum ^ AesDouble(C ^ D);
+				D ^= Sum ^ AesDouble(D ^ First);
+			}
+			Next[4 * Column] = A ^ RoundKey[4 * Column];
+			Next[4 * Column + 1] = B ^ RoundKey[4 * Column + 1];
+			Next[4 * Column + 2] = C ^ RoundKey[4 * Column + 2];
+			Next[4 * Column + 3] = D ^ RoundKey[4 * Column + 3];
+		}
+		memcpy(Block, Next, sizeof Next);
+	}
+}
+
+bool FAESKey::DecryptData(uint8_t* Contents, size_t NumBytes, EIoEncryptionMethod Method, const FIoEncryptionIV* IV, uint64_t StartOffset) const
+{
+	if (!IsValid() || NumBytes % AESBlockSize || NumBytes > UINT32_MAX)
+		return false;
+
+	if (Method == EIoEncryptionMethod::AES)
+	{
+		DecryptData(Contents, uint32_t(NumBytes));
+		return true;
+	}
+
+	constexpr uint64_t CounterLimit = (uint64_t(UINT32_MAX) + 1) * AESBlockSize;
+	if (Method != EIoEncryptionMethod::AES_CTR || !IV || StartOffset % AESBlockSize || StartOffset > CounterLimit - NumBytes)
+		return false;
+
+	FAesExpandedKey ExpandedKey;
+	AesEncryptExpand(&ExpandedKey, Key);
+	for (size_t Offset = 0; Offset < NumBytes; Offset += AESBlockSize)
+	{
+		uint32_t Counter = uint32_t((StartOffset + Offset) / AESBlockSize);
+		uint8_t Block[AESBlockSize];
+		memcpy(Block, IV->Bytes, sizeof IV->Bytes);
+		Block[12] = uint8_t(Counter >> 24);
+		Block[13] = uint8_t(Counter >> 16);
+		Block[14] = uint8_t(Counter >> 8);
+		Block[15] = uint8_t(Counter);
+		EncryptCounter(Block, ExpandedKey);
+		for (int Index = 0; Index < AESBlockSize; ++Index)
+			Contents[Offset + Index] ^= Block[Index];
+	}
+	return true;
 }
 
 void FAESKey::DecryptData(uint8_t* Contents, uint32_t NumBytes) const

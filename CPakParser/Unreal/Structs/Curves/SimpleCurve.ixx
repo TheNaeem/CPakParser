@@ -1,6 +1,6 @@
 export module CPakParser.Curves.SimpleCurve;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export struct FSimpleCurveKey
 {

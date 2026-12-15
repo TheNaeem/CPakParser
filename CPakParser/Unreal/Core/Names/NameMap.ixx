@@ -2,6 +2,7 @@ export module CPakParser.Names.NameMap;
 
 export import CPakParser.Names.MappedName;
 import CPakParser.Core.FName;
+import CPakParser.Core;
 
 export import <string>;
 import <vector>;
@@ -25,7 +26,7 @@ public:
 		return NameEntries[Idx];
 	}
 
-	void Serialize(class FArchive& Ar, FMappedName::EType NameMapType)
+	void Serialize(FArchive& Ar, FMappedName::EType NameMapType)
 	{
 		NameEntries = LoadNameBatch(Ar);
 		this->NameMapType = NameMapType;

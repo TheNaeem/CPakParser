@@ -1,6 +1,6 @@
 export module CPakParser.IOStore.ContainerId;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <cstdint>;
 
 export class FIoContainerId

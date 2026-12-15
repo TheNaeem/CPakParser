@@ -5,9 +5,12 @@ module;
 export module CPakParser.IOStore.TocResource;
 
 import CPakParser.IOStore.ContainerId;
+import CPakParser.IOStore.ChunkId;
+import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.Misc.FGuid;
-import CPakParser.Hashing.IoChunkHash;
 import CPakParser.IOStore.TocCompressedBlock;
+import CPakParser.Encryption.AES;
+import <string>;
 import <vector>;
 
 export enum class EIoStoreTocReadOptions
@@ -25,6 +28,7 @@ export enum class EIoContainerFlags : uint8_t
 	Encrypted = (1 << 1),
 	Signed = (1 << 2),
 	Indexed = (1 << 3),
+	Patch = (1 << 5),
 };
 
 ENUM_CLASS_FLAGS(EIoContainerFlags);
@@ -49,26 +53,22 @@ export struct FIoStoreTocHeader
 	FIoContainerId ContainerId;
 	FGuid EncryptionKeyGuid;
 	EIoContainerFlags ContainerFlags;
-	uint8_t	Reserved3 = 0;
+	EIoEncryptionMethod EncryptionMethod = EIoEncryptionMethod::None;
 	uint16_t Reserved4 = 0;
 	uint32_t TocChunkPerfectHashSeedsCount = 0;
 	uint64_t PartitionSize = 0;
 	uint32_t TocChunksWithoutPerfectHashCount = 0;
-	uint32_t Reserved7 = 0;
-	uint64_t Reserved8[5] = { 0 };
+	uint32_t TocSourceHashCount = 0;
+	uint32_t EncryptionIVCount = 0;
+	uint32_t Reserved8 = 0;
+	uint64_t Reserved9[4] = { 0 };
 
 	bool CheckMagic() const
 	{
-		return memcpy((void*)TocMagic, TocMagicImg, sizeof TocMagic);
+		return memcmp(TocMagic, TocMagicImg, sizeof TocMagic) == 0;
 	}
 
-	bool IsEncrypted();
-};
-
-export struct FIoStoreTocEntryMeta
-{
-	FIoChunkHash ChunkHash;
-	uint8_t Flags;
+	bool IsEncrypted() const;
 };
 
 export struct FIoStoreTocResource
@@ -78,14 +78,15 @@ export struct FIoStoreTocResource
 	enum { CompressionMethodNameLen = 32 };
 
 	std::string TocPath;
-	FIoStoreTocHeader Header;
-	std::vector<class FIoChunkId> ChunkIds;
-	std::vector<struct FIoOffsetAndLength> ChunkOffsetLengths;
+	FIoStoreTocHeader Header{};
+	bool bIsValid = false;
+	std::vector<FIoChunkId> ChunkIds;
+	std::vector<FIoOffsetAndLength> ChunkOffsetLengths;
 	std::vector<int32_t> ChunkPerfectHashSeeds;
 	std::vector<int32_t> ChunkIndicesWithoutPerfectHash;
 	std::vector<FIoStoreTocCompressedBlockEntry> CompressionBlocks;
+	std::vector<FIoEncryptionIV> EncryptionIVs;
 	std::vector<std::string> CompressionMethods;
-	std::vector<FIoStoreTocEntryMeta> ChunkMetas;
 	std::vector<uint8_t> DirectoryIndexBuffer;
 
 	static uint64_t HashChunkIdWithSeed(int32_t Seed, const FIoChunkId& ChunkId);

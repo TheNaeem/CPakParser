@@ -1,6 +1,6 @@
 export module CPakParser.Hashing.IoChunkHash;
 
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <cstdint>;
 
 export class FIoChunkHash

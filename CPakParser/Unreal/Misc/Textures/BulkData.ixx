@@ -1,8 +1,7 @@
 export module CPakParser.Misc.BulkData;
 
 import <cstdint>;
-import CPakParser.Serialization.FArchive;
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 
 export class FBulkData
 {

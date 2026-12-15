@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.StructProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 
 export class FStructProperty : public FProperty
 {
@@ -48,7 +47,7 @@ public:
 		}
 	};
 
-	TUniquePtr<IPropValue> Serialize(class FArchive& Ar) override
+	TUniquePtr<IPropValue> Serialize(FArchive& Ar) override
 	{
 		return Struct->SerializeItem(Ar);
 	}

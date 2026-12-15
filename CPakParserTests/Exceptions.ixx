@@ -1,4 +1,4 @@
-#pragma once
+module;
 
 #include <cstdio>
 #include <Windows.h>
@@ -7,9 +7,11 @@
 #include <strsafe.h>
 #pragma comment(lib, "DbgHelp")
 
-namespace Exceptions
+export module CPakParserTests.Exceptions;
+
+export namespace Exceptions
 {
-    static void MakeMiniDump(EXCEPTION_POINTERS* e)
+    inline void MakeMiniDump(EXCEPTION_POINTERS* e)
     {
         char Name[MAX_PATH] { 0 };
         auto NameEnd = Name + GetModuleFileNameA(GetModuleHandleA(nullptr), Name, MAX_PATH);
@@ -44,7 +46,7 @@ namespace Exceptions
         return;
     }
 
-    static long UnhandledHandler(EXCEPTION_POINTERS* e)
+    inline long UnhandledHandler(EXCEPTION_POINTERS* e)
     {
         MakeMiniDump(e);
         return EXCEPTION_CONTINUE_SEARCH;

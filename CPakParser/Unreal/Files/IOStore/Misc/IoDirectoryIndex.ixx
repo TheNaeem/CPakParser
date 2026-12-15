@@ -2,7 +2,7 @@ export module CPakParser.IOStore.DirectoryIndex;
 
 import <string>;
 import <vector>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export struct FIoDirectoryIndexEntry
 {
@@ -26,13 +26,27 @@ export struct FIoDirectoryIndexResource
 	std::vector<FIoFileIndexEntry> FileEntries;
 	std::vector<std::string> StringTable;
 
+	bool Read(FArchive& Ar)
+	{
+		if (!Ar.ReadString(MountPoint) || !Ar.ReadBulkArray(DirectoryEntries) || !Ar.ReadBulkArray(FileEntries))
+			return false;
+
+		int32_t Count = 0;
+		if (!Ar.CanRead(sizeof(Count)))
+			return false;
+		Ar << Count;
+		if (Count < 0 || !Ar.CanRead(int64_t(Count) * sizeof(int32_t)))
+			return false;
+		StringTable.resize(Count);
+		for (auto& String : StringTable)
+			if (!Ar.ReadString(String))
+				return false;
+		return true;
+	}
+
 	friend FArchive& operator<<(FArchive& Ar, FIoDirectoryIndexResource& DirectoryIndex)
 	{
-		Ar << DirectoryIndex.MountPoint;
-		Ar.BulkSerializeArray(DirectoryIndex.DirectoryEntries);
-		Ar.BulkSerializeArray(DirectoryIndex.FileEntries);
-		Ar << DirectoryIndex.StringTable;
-
+		DirectoryIndex.Read(Ar);
 		return Ar;
 	}
 };

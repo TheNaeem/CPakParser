@@ -4,8 +4,7 @@ module;
 
 export module CPakParser.Reflection.ArrayProperty;
 
-export import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 import <vector>;
 
 export class FArrayProperty : public FProperty

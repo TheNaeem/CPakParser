@@ -1,8 +1,16 @@
-#include "GlobalTocData.h"
+module;
 
-#include "Files/IOStore/Misc/IoStoreReader.h"
-#include "Files/IOStore/Toc/IoStoreToc.h"
+#include "Core/Defines.h"
+#include "parallel_hashmap/phmap.h"
 
+module CPakParser.IOStore.GlobalTocData;
+
+import CPakParser.IOStore.ChunkId;
+import CPakParser.IOStore.OffsetAndLength;
+import CPakParser.IOStore.Reader;
+import CPakParser.IOStore.ScriptObjectEntry;
+import CPakParser.IOStore.Toc;
+import CPakParser.Names.MappedName;
 import CPakParser.Serialization.MemoryReader;
 
 void FGlobalTocData::Serialize(TSharedPtr<FIoStoreReader> Reader)

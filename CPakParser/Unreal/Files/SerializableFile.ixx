@@ -1,6 +1,6 @@
 export module CPakParser.Files.SerializableFile;
 
-export import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 
 export struct ISerializableFile
 {

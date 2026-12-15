@@ -1,6 +1,9 @@
 export module CPakParser.Paks.PakInfo;
 
+import CPakParser.Core;
 import CPakParser.Misc.FGuid;
+import CPakParser.Hashing.ShaHash;
+import CPakParser.Encryption.AES;
 import <vector>;
 import <string>;
 
@@ -27,7 +30,10 @@ export struct FPakInfo
 		PakFile_Version_FrozenIndex = 9,
 		PakFile_Version_PathHashIndex = 10,
 		PakFile_Version_Fnv64BugFix = 11,
-
+		PakFile_Version_Utf8PakDirectory = 12,
+		PakFile_Version_SortedDirectoryIndex = 13,
+		PakFile_Version_PakchunkIndex = 14,
+		PakFile_Version_EncryptionMethod = 15,
 
 		PakFile_Version_Last,
 		PakFile_Version_Invalid,
@@ -38,9 +44,14 @@ export struct FPakInfo
 	int32_t Version;
 	int64_t IndexOffset;
 	int64_t IndexSize;
+	FSHAHash IndexHash;
 	uint8_t bEncryptedIndex;
 	FGuid EncryptionKeyGuid;
 	std::vector<std::string> CompressionMethods;
+	EIoEncryptionMethod EncryptionMethod = EIoEncryptionMethod::AES;
+	FIoEncryptionIV IndexIV;
+	FIoEncryptionIV PathHashIndexIV;
+	FIoEncryptionIV FullDirectoryIndexIV;
 
 	FPakInfo()
 		: Magic(PakFile_Magic)
@@ -64,5 +75,5 @@ export struct FPakInfo
 		return Version >= PakFile_Version_RelativeChunkOffsets;
 	}
 
-	void Serialize(class FArchive& Ar, int32_t InVersion);
+	void Serialize(FArchive& Ar, int32_t InVersion);
 };

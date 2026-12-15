@@ -1,7 +1,7 @@
 export module CPakParser.Package.Id;
 
 import <string>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export class FPackageId
 {

@@ -1,8 +1,9 @@
 #include "Core/Defines.h"
-#include "Misc/Hashing/Map.h"
+#include "parallel_hashmap/phmap.h"
 
 import CPakParser.Localization.Text;
 import CPakParser.Logging;
+import CPakParser.Core;
 
 typedef std::vector<std::pair<std::string, struct FFormatArgumentValue>> FFormatNamedArguments;
 typedef std::vector<struct FFormatArgumentValue> FFormatOrderedArguments;

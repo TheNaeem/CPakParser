@@ -1,7 +1,6 @@
 export module CPakParser.Reflection.PropertyIterator;
 
-import CPakParser.Core.UObject;
-export import CPakParser.Reflection.FProperty;
+export import CPakParser.Core;
 
 export class FPropertyIterator
 {
@@ -9,9 +8,11 @@ export class FPropertyIterator
 
 public:
 
+	// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: FUnversionedStructSchema::Create.
 	__forceinline FPropertyIterator(UStructPtr InStruct)
 		: Struct(InStruct), Link(InStruct->GetPropertyLink())
 	{
+		AdvanceToProperty();
 	}
 
 	void Next()
@@ -20,16 +21,7 @@ public:
 		{
 			Link = Link->GetNext();
 			ArrayIndex = 0;
-
-			while (!Link)
-			{
-				Struct = Struct->GetSuper();
-
-				if (!Struct)
-					break;
-
-				Link = Struct->GetPropertyLink();
-			}
+			AdvanceToProperty();
 		}
 		else ++ArrayIndex;
 	}
@@ -56,6 +48,17 @@ public:
 	}
 
 private:
+
+	// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: inherited properties are part of the schema.
+	void AdvanceToProperty()
+	{
+		while (!Link && Struct)
+		{
+			Struct = Struct->GetSuper();
+			if (Struct)
+				Link = Struct->GetPropertyLink();
+		}
+	}
 
 	UStructPtr Struct;
 	FProperty* Link = nullptr;

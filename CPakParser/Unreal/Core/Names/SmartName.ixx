@@ -5,7 +5,7 @@ module;
 export module CPakParser.Names.SmartName;
 
 export import CPakParser.Core.FName;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Versioning.Custom.AnimPhysObjectVersion;
 
 export struct FSmartName

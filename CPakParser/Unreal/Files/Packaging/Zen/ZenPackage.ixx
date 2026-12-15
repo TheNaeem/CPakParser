@@ -6,7 +6,7 @@ export module CPakParser.Zen.Package;
 
 export import CPakParser.Package;
 export import CPakParser.Files.ExportState;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import CPakParser.Zen.Data;
 import <vector>;
 

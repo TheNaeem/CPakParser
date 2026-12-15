@@ -6,7 +6,7 @@ export module CPakParser.Math.FrameNumber;
 
 import <type_traits>;
 import <algorithm>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export struct FFrameNumber
 {

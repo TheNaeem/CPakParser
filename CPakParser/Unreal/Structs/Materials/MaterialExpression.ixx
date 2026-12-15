@@ -1,7 +1,6 @@
 export module CPakParser.Materials.Expression;
 
-import CPakParser.Serialization.FArchive;
-import CPakParser.Core.UObject;
+import CPakParser.Core;
 import CPakParser.Math.Color;
 
 export class UMaterialExpression : public UObject

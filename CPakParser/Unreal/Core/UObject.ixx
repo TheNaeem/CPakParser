@@ -2,16 +2,22 @@ module;
 
 #include "Defines.h"
 
-export module CPakParser.Core.UObject;
+export module CPakParser.Core:UObject;
 
-import CPakParser.Reflection.FProperty;
+import :ArchiveDeclarations;
+import :FProperty;
+import CPakParser.Core.ForwardDeclarations;
 import <string>;
 import <vector>;
 export import CPakParser.Core.TObjectPtr;
 
-export typedef TObjectPtr<class UObject> UObjectPtr;
-export typedef TObjectPtr<class UClass> UClassPtr;
-export typedef TObjectPtr<class UStruct> UStructPtr;
+export class UObject;
+export class UClass;
+export class UStruct;
+
+export typedef TObjectPtr<UObject> UObjectPtr;
+export typedef TObjectPtr<UClass> UClassPtr;
+export typedef TObjectPtr<UStruct> UStructPtr;
 
 export class UObject : public std::enable_shared_from_this<UObject>
 {
@@ -140,7 +146,7 @@ public:
 
 	virtual void Load() { }
 
-	virtual void Serialize(class FArchive& Ar);
+	virtual void Serialize(FArchive& Ar);
 
 	template <typename T>
 	std::optional<T> TryGetProperty(std::string PropertyName)
@@ -187,8 +193,8 @@ public:
 		return PropertyLink;
 	}
 
-	void SerializeScriptProperties(class FArchive& Ar, UObjectPtr Object);
-	TUniquePtr<IPropValue> SerializeItem(class FArchive& Ar);
+	void SerializeScriptProperties(FArchive& Ar, UObjectPtr Object);
+	TUniquePtr<IPropValue> SerializeItem(FArchive& Ar);
 };
 
 

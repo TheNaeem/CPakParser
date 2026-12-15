@@ -2,7 +2,6 @@ export module CPakParser.Misc.FGuid;
 
 import <string>;
 import <sstream>;
-import CPakParser.Serialization.FArchive;
 
 uint32_t ConvertHexStringToInt(std::string hexString)
 {
@@ -36,12 +35,6 @@ export struct FGuid
 		B = ConvertHexStringToInt(HexString.substr(8, 8));
 		C = ConvertHexStringToInt(HexString.substr(16, 8));
 		D = ConvertHexStringToInt(HexString.substr(24, 8));
-	}
-
-	friend FArchive& operator<<(FArchive& Ar, FGuid& Value)
-	{
-		Ar.Serialize(&Value.A, sizeof(FGuid));
-		return Ar;
 	}
 
 	bool operator==(FGuid Other) const

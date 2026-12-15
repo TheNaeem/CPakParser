@@ -2,8 +2,10 @@ module;
 
 #include "Core/Defines.h"
 
-export module CPakParser.Reflection.FProperty;
+export module CPakParser.Core:FProperty;
 
+import :ArchiveDeclarations;
+import CPakParser.Core.ForwardDeclarations;
 import <string>;
 export import CPakParser.Reflection.PropertyValue;
 
@@ -53,7 +55,7 @@ public:
 		return Next;
 	}
 
-	virtual TUniquePtr<class IPropValue> Serialize(class FArchive& Ar)
+	virtual TUniquePtr<class IPropValue> Serialize(FArchive& Ar)
 	{
 		return nullptr;
 	}

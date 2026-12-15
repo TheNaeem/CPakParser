@@ -1,6 +1,6 @@
 export module CPakParser.Serialization.FileReader;
 
-export import CPakParser.Serialization.FArchive;
+export import CPakParser.Core;
 import <fstream>;
 
 export class FFileReader : public FArchive
@@ -18,7 +18,7 @@ public:
 
 	void Seek(int64_t InPos)
 	{
-		FileStream.seekg(InPos, FileStream._Seekbeg);
+		FileStream.seekg(InPos, std::ios::beg);
 	}
 
 	int64_t Tell()
@@ -29,10 +29,10 @@ public:
 	int64_t TotalSize()
 	{
 		auto Pos = FileStream.tellg();
-		FileStream.seekg(0, FileStream._Seekend);
+		FileStream.seekg(0, std::ios::end);
 
 		auto Ret = FileStream.tellg();
-		FileStream.seekg(Pos, FileStream._Seekbeg);
+		FileStream.seekg(Pos);
 
 		return Ret;
 	}

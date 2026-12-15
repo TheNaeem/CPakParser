@@ -5,7 +5,7 @@ module;
 export module CPakParser.Localization.Text;
 
 export import <string>;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 export enum class ELocResVersion : uint8_t
 {

@@ -1,7 +1,7 @@
 export module CPakParser.Math.FBox;
 
 export import CPakParser.Math.FVector;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 
 import <cstdint>;
 

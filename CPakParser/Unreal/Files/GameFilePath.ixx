@@ -1,5 +1,6 @@
 export module CPakParser.Files.GameFilePath;
 
+import CPakParser.Core.ForwardDeclarations;
 export import <string>;
 import <optional>;
 

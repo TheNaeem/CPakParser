@@ -1,19 +1,21 @@
 module;
 
 #include "Core/Defines.h"
+#include "parallel_hashmap/phmap.h"
 
 export module CPakParser.Reflection.EnumProperty;
 
-import CPakParser.Reflection.FProperty;
-import CPakParser.Serialization.FArchive;
+import CPakParser.Core;
 import <string>;
 import <vector>;
 import CPakParser.Core.FName;
+import CPakParser.Map;
 
 export struct FReflectedEnum // traits that can be shared across multiple instances of the same enum property
 {
 	std::vector<std::string> Enum;
 	std::string EnumName;
+	TMap<int64_t, uint16_t> ExplicitValueIndices;
 };
 
 export class FEnumProperty : public FProperty
@@ -81,7 +83,15 @@ public:
 			if (!IntValOpt.has_value())
 				return nullptr;
 
-			auto EnumIndex = IntValOpt.value();
+			const int64_t EnumValue = IntValOpt.value();
+			uint64_t EnumIndex = static_cast<uint64_t>(EnumValue);
+			if (!Enum->ExplicitValueIndices.empty())
+			{
+				auto Entry = Enum->ExplicitValueIndices.find(EnumValue);
+				if (Entry == Enum->ExplicitValueIndices.end())
+					return nullptr;
+				EnumIndex = Entry->second;
+			}
 
 			if (EnumIndex >= Enum->Enum.size())
 				return nullptr;

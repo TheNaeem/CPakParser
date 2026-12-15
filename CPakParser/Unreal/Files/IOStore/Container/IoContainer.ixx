@@ -1,11 +1,17 @@
-#pragma once
+module;
 
 #include "Core/Defines.h"
-#include "IoContainerHeader.h"
 
+export module CPakParser.IOStore.Container;
+
+export import CPakParser.IOStore.ContainerHeader;
 import CPakParser.Encryption.AES;
+import CPakParser.IOStore.TocResource;
+import CPakParser.Core;
+import <string>;
+import <vector>;
 
-struct FFileIoStoreContainerFilePartition
+export struct FFileIoStoreContainerFilePartition
 {
 	FFileIoStoreContainerFilePartition() = default;
 	FFileIoStoreContainerFilePartition(FFileIoStoreContainerFilePartition&&) = default;
@@ -22,7 +28,7 @@ struct FFileIoStoreContainerFilePartition
 	std::string FilePath;
 };
 
-struct FFileIoStoreContainerFile
+export struct FFileIoStoreContainerFile
 {
 	FFileIoStoreContainerFile() = default;
 	FFileIoStoreContainerFile(FFileIoStoreContainerFile&&) = default;
@@ -32,7 +38,7 @@ struct FFileIoStoreContainerFile
 	FFileIoStoreContainerFile& operator=(const FFileIoStoreContainerFile&) = delete;
 
 	FIoContainerHeader Header;
-	TSharedPtr<struct FIoStoreTocResource> TocResource;
+	TSharedPtr<FIoStoreTocResource> TocResource;
 	std::string FilePath;
 	FAESKey EncryptionKey;
 	std::vector<FFileIoStoreContainerFilePartition> Partitions;
