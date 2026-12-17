@@ -148,7 +148,8 @@ FArchive& operator<<(FArchive& Ar, bool& InBool)
 	return Ar;
 }
 
-const FCustomVersionContainer& FArchive::GetCustomVersions()
+// Runtime/Core/Public/Serialization/Archive.h: FArchive::GetCustomVersions.
+FCustomVersionContainer& FArchive::GetCustomVersions()
 {
 	if (!CustomVersions)
 		CustomVersions = new FCustomVersionContainer;

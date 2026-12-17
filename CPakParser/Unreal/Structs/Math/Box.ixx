@@ -25,7 +25,8 @@ export struct FBox2D
 
 	FVector2D Min;
 	FVector2D Max;
-	bool bIsValid;
+	// Runtime/Core/Public/Math/Box2D.h: TBox2 stores a one-byte validity flag.
+	uint8_t bIsValid;
 
 	friend FArchive& operator<<(FArchive& Ar, FBox2D& Box)
 	{

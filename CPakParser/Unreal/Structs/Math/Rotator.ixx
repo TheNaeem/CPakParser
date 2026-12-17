@@ -4,7 +4,8 @@ import <type_traits>;
 import CPakParser.Core;
 import CPakParser.Structs.Math;
 
-export template <typename T>
+// Runtime/Core/Public/Math/Rotator.h: TRotator supports fixed and legacy precision layouts.
+export template <typename T, bool bVersioned = std::is_same_v<T, double>>
 struct TRotator
 {
     static_assert(std::is_floating_point<T>::value, "TRotator only supports float and double types.");
@@ -35,18 +36,18 @@ struct TRotator
 
     friend inline FArchive& operator<<(FArchive& Ar, TRotator& R)
     {
-        if (Ar.UEVer() >= EUnrealEngineObjectUE5Version::LARGE_WORLD_COORDINATES)
+        // Runtime/Core/Public/Math/Rotator.h: only the unsuffixed type widens legacy float components.
+        if constexpr (bVersioned)
         {
-            Ar << R.Pitch << R.Yaw << R.Roll;
+            if (Ar.UEVer() < EUnrealEngineObjectUE5Version::LARGE_WORLD_COORDINATES)
+            {
+                float Pitch, Yaw, Roll;
+                Ar << Pitch << Yaw << Roll;
+                R = TRotator(Pitch, Yaw, Roll);
+                return Ar;
+            }
         }
-        else
-        {
-            // Stored as floats, so serialize float and copy.
-            float Pitch, Yaw, Roll;
-            Ar << Pitch << Yaw << Roll;
-            R = TRotator<double>(Pitch, Yaw, Roll);
-        }
-        return Ar;
+        return Ar << R.Pitch << R.Yaw << R.Roll;
     }
 
     __forceinline TRotator operator+(const TRotator& R) const
@@ -212,5 +213,6 @@ struct TRotator
 };
 
 export typedef TRotator<double> FRotator;
-export typedef TRotator<double> FRotator3d;
+// Runtime/Core/Public/Math/Rotator.h: the explicitly sized rotator uses double components.
+export typedef TRotator<double, false> FRotator3d;
 export typedef TRotator<float> FRotator3f;

@@ -200,7 +200,8 @@ public:
 		Version = InVersion;
 	}
 
-	const FCustomVersionContainer &GetCustomVersions();
+	// Runtime/Core/Public/Serialization/Archive.h: export readers use the package's custom versions.
+	FCustomVersionContainer &GetCustomVersions();
 
 	int32_t CustomVer(const FGuid &Key);
 };

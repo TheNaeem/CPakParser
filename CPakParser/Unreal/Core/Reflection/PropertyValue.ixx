@@ -89,6 +89,9 @@ protected:
 
 public:
 
+	// CPakParser destroys decoded native values through this interface. No Unreal equivalent.
+	virtual ~IPropValue() = default;
+
 	virtual bool IsAcceptableType(EPropertyType Type) = 0;
 	virtual void PlaceValue(EPropertyType Type, void* OutBuffer) = 0;
 

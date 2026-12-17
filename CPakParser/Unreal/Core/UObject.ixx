@@ -148,6 +148,17 @@ public:
 
 	virtual void Serialize(FArchive& Ar);
 
+	// CPakParser exposes parsed properties to native readers. No Unreal equivalent.
+	IPropValue* FindSerializedProperty(const std::string& PropertyName)
+	{
+		for (auto& Property : PropertyValues)
+		{
+			if (Property.first == PropertyName)
+				return Property.second.get();
+		}
+		return nullptr;
+	}
+
 	template <typename T>
 	std::optional<T> TryGetProperty(std::string PropertyName)
 	{

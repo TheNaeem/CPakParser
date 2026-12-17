@@ -16,6 +16,10 @@ import CPakParser.IOStore.TocResource;
 import CPakParser.Map;
 import :Package;
 
+// Runtime/CoreUObject/Private/UObject/Class.cpp: UStruct::SerializeBin.
+export UObjectPtr ReadStructProperties(FArchive& Ar, UStructPtr Struct);
+export UObjectPtr ReadStructProperties(FArchive& Ar, const std::string& Name);
+
 export class FIoStoreToc : public IDiskFile
 {
 public:

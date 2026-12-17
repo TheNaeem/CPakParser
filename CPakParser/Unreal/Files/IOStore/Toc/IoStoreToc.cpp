@@ -2,6 +2,8 @@ module;
 
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
+// CPakParser reports missing export mappings. No Unreal equivalent.
+#include <stdexcept>
 
 // CPakParser module ownership. No Unreal equivalent.
 module CPakParser.Core.GlobalContext;
@@ -30,8 +32,9 @@ class FIoExportArchive : public FMemoryReader
 {
 public:
 
-	FIoExportArchive(uint8_t* InBytes, size_t Size, FZenPackageData& InPackageData, bool bFreeBuffer = false)
-		: FMemoryReader(InBytes, Size, bFreeBuffer), PackageData(InPackageData)
+	// CPakParser passes package mappings to nested serializers. No Unreal equivalent.
+	FIoExportArchive(uint8_t* InBytes, size_t Size, FZenPackageData& InPackageData, GContext& InContext)
+		: FMemoryReader(InBytes, Size), PackageData(InPackageData), Context(InContext)
 	{
 	}
 
@@ -77,7 +80,35 @@ public:
 	}
 
 	FZenPackageData& PackageData;
+
+	// CPakParser mapping lookup state. No Unreal equivalent.
+	GContext& Context;
 };
+
+// Runtime/CoreUObject/Private/UObject/Class.cpp: UStruct::SerializeBin.
+UObjectPtr ReadStructProperties(FArchive& Ar, UStructPtr Struct)
+{
+	if (!Struct || !Ar.UseUnversionedPropertySerialization())
+		throw std::runtime_error("Struct needs unversioned property mappings");
+
+	UObjectPtr Value = std::make_shared<UObject>();
+	Value->SetClass(Struct);
+	Struct->SerializeScriptProperties(Ar, Value);
+	return Value;
+}
+
+// CPakParser resolves named structs from the package's mappings. No Unreal equivalent.
+UObjectPtr ReadStructProperties(FArchive& Ar, const std::string& Name)
+{
+	if (auto* ExportAr = dynamic_cast<FIoExportArchive*>(&Ar))
+	{
+		auto& Objects = ExportAr->Context.ObjectArray;
+		const auto It = Objects.find(Name);
+		if (It != Objects.end())
+			return ReadStructProperties(Ar, It->second);
+	}
+	throw std::runtime_error("Missing struct mapping: " + Name);
+}
 
 FIoStoreToc::FIoStoreToc(std::string& TocFilePath)
 	: FIoStoreToc(std::make_shared<FIoStoreTocResource>(TocFilePath, EIoStoreTocReadOptions::ReadAll))
@@ -429,7 +460,8 @@ UPackagePtr FIoStoreToc::CreatePackage(FArchive& Ar, TSharedPtr<class GContext> 
 
 	TObjectPtr<UZenPackage> Package = PackageData.Package = std::make_shared<UZenPackage>(PackageData.Header, Context);
 
-	PackageData.Reader = std::make_unique<FIoExportArchive>(PackageData.Header.AllExportDataPtr, ExportDataSize, PackageData);
+	// CPakParser mapping lookup uses the same context as the package. No Unreal equivalent.
+	PackageData.Reader = std::make_unique<FIoExportArchive>(PackageData.Header.AllExportDataPtr, ExportDataSize, PackageData, *Context);
 	PackageData.Reader->SetUnversionedProperties(PackageData.HasFlags(PKG_UnversionedProperties));
 	PackageData.Reader->SetFilterEditorOnly(PackageData.HasFlags(PKG_FilterEditorOnly));
 
@@ -439,7 +471,9 @@ UPackagePtr FIoStoreToc::CreatePackage(FArchive& Ar, TSharedPtr<class GContext> 
 
 	if (PackageVer.IsValid())
 	{
+		// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: export archives use the package's versioning info.
 		PackageData.Reader->SetUEVer(PackageVer);
+		PackageData.Reader->GetCustomVersions() = PackageData.Header.VersioningInfo.CustomVersions;
 	}
 	else
 	{

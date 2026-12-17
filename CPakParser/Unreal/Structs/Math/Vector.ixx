@@ -32,7 +32,8 @@ export struct FVector
 		{
 			float X, Y, Z;
 			Ar << X << Y << Z;
-
+			// Runtime/Core/Public/Math/Vector.h: TVector::Serialize widens legacy coordinates.
+			Value = FVector(X, Y, Z);
 		}
 
 		return Ar;
