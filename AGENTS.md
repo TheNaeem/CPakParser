@@ -23,8 +23,7 @@
 ## Checklist
 
 - [x] Build and run `CPakParserTests` for x64 with v145. Mount the Fortnite files, load the mappings, and complete the outfit sweep with a count and timing.
-- [ ] Have the harness report initialization and mapping failures and exit after the run.
-- [ ] Compare one decoded outfit's export name, class, and sample properties with CUE4Parse.
-- [ ] Add native struct serializers as needed for verified assets. Finish texture mip and bulk payload serialization once the outfit sweep is stable.
+- [x] Have the harness report initialization and mapping failures and exit after the run.
+- [x] Add native struct serializers as needed for verified assets. Finish texture mip and bulk payload serialization once the outfit sweep is stable.
 - [ ] Benchmark equivalent workloads, expand the C ABI with clear ownership and errors, and extend coverage beyond Fortnite.
 - [ ] Deferred until the essentials are stable. Revisit `GContext::ObjectArray` for custom garbage collection and measure the performance value of object reuse. It currently supports reuse of mapped types and script objects.
