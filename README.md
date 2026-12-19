@@ -4,6 +4,8 @@
 
 No guarantee it will be worked on anytime soon, as I haven't worked on it in a long time. Really just here cause I put a ton of time into it.
 
+Build the x64 solution with Visual Studio and its vcpkg component. The manifest installs OpenSSL for cpp-httplib's HTTPS requests. On-demand downloads honor `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY`, with the Windows manual proxy settings as a fallback.
+
 *Quick example of usage*:
 
 ```cpp

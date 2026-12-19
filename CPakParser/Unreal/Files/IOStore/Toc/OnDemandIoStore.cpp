@@ -1,8 +1,12 @@
 module;
 
 #define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#define CPPHTTPLIB_OPENSSL_SUPPORT
+#include "httplib.h"
 #include <Windows.h>
 #include <ShlObj.h>
+#include <Shlwapi.h>
 #include <winhttp.h>
 #include <algorithm>
 #include <array>
@@ -10,14 +14,17 @@ module;
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "BLAKE3/blake3.h"
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "shlwapi.lib")
 #pragma comment(lib, "winhttp.lib")
 
 module CPakParser.IOStore.OnDemand;
@@ -71,30 +78,21 @@ namespace
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: host group and chunk directory.
 	struct FEndpoint
 	{
-		std::wstring Host, Path;
-		INTERNET_PORT Port = 0;
+		std::string Origin, Path;
 		bool bSecure = false;
 	};
 
 	FEndpoint ParseEndpoint(const std::string& Url)
 	{
-		if (Url.empty())
+		httplib::detail::UrlComponents Parts;
+		int Port;
+		if (Url.find_first_of("?#") != std::string::npos || !httplib::detail::parse_url(Url, Parts) || Parts.host.empty()
+			|| (!Parts.port.empty() && !httplib::detail::parse_port(Parts.port, Port)))
 			return {};
-		const std::wstring WideUrl(Url.begin(), Url.end());
-		URL_COMPONENTS Parts{};
-		Parts.dwStructSize = sizeof Parts;
-		Parts.dwHostNameLength = Parts.dwUrlPathLength = Parts.dwExtraInfoLength = DWORD(-1);
-		if (!WinHttpCrackUrl(WideUrl.c_str(), 0, 0, &Parts) || !Parts.dwHostNameLength || Parts.dwExtraInfoLength)
+		const bool bSecure = Parts.scheme == "https";
+		if (!bSecure && (Parts.scheme != "http" || (Parts.host != "localhost" && Parts.host != "127.0.0.1")))
 			return {};
-		FEndpoint Endpoint;
-		Endpoint.Host.assign(Parts.lpszHostName, Parts.dwHostNameLength);
-		Endpoint.bSecure = Parts.nScheme == INTERNET_SCHEME_HTTPS;
-		if (!Endpoint.bSecure && (Parts.nScheme != INTERNET_SCHEME_HTTP || (Endpoint.Host != L"127.0.0.1" && Endpoint.Host != L"localhost")))
-			return {};
-		Endpoint.Port = Parts.nPort;
-		if (Parts.dwUrlPathLength)
-			Endpoint.Path.assign(Parts.lpszUrlPath, Parts.dwUrlPathLength);
-		return Endpoint;
+		return {Url.substr(0, Url.size() - Parts.path.size()), std::move(Parts.path), bSecure};
 	}
 
 	struct FContainer
@@ -320,52 +318,147 @@ namespace
 			DeleteFileW(Temp);
 	}
 
+	// CPakParser honors the process proxy before falling back to Windows settings. No Unreal equivalent.
+	std::string ReadEnvironment(const char* Name)
+	{
+		const DWORD Capacity = GetEnvironmentVariableA(Name, nullptr, 0);
+		if (!Capacity)
+			return {};
+		std::string Value(Capacity, '\0');
+		const DWORD Length = GetEnvironmentVariableA(Name, Value.data(), Capacity);
+		Value.resize(Length < Capacity ? Length : 0);
+		return Value;
+	}
+
+	// CPakParser reads static Windows proxy settings without using WinHTTP for downloads. No Unreal equivalent.
+	std::wstring_view NextProxyToken(std::wstring_view& List)
+	{
+		constexpr std::wstring_view Separators = L"; \t\r\n";
+		const auto Start = List.find_first_not_of(Separators);
+		if (Start == std::wstring_view::npos)
+			return {};
+		const auto End = List.find_first_of(Separators, Start);
+		const auto Token = List.substr(Start, End - Start);
+		List.remove_prefix(std::min(End, List.size()));
+		return Token;
+	}
+
+	std::string ReadWindowsProxy(const std::string& Origin)
+	{
+		WINHTTP_CURRENT_USER_IE_PROXY_CONFIG Settings{};
+		if (!WinHttpGetIEProxyConfigForCurrentUser(&Settings))
+			return {};
+		using FSetting = std::unique_ptr<wchar_t, decltype(&GlobalFree)>;
+		const FSetting Proxy(Settings.lpszProxy, GlobalFree);
+		const FSetting Bypass(Settings.lpszProxyBypass, GlobalFree);
+		const FSetting Pac(Settings.lpszAutoConfigUrl, GlobalFree);
+		if (!Proxy)
+			return {};
+
+		if (Bypass)
+		{
+			httplib::detail::UrlComponents Parts;
+			httplib::detail::parse_url(Origin, Parts);
+			const std::wstring Host(Parts.host.begin(), Parts.host.end());
+			std::wstring_view List(Bypass.get());
+			for (auto Token = NextProxyToken(List); !Token.empty(); Token = NextProxyToken(List))
+			{
+				if (Token.size() == 7 && _wcsnicmp(Token.data(), L"<local>", 7) == 0)
+				{
+					if (Host.find_first_of(L".:") == std::wstring::npos)
+						return {};
+				}
+				else if (PathMatchSpecW(Host.c_str(), std::wstring(Token).c_str()))
+					return {};
+			}
+		}
+
+		std::wstring_view List(Proxy.get());
+		std::wstring_view Selected;
+		for (auto Entry = NextProxyToken(List); !Entry.empty(); Entry = NextProxyToken(List))
+		{
+			if (Entry.size() > 6 && _wcsnicmp(Entry.data(), L"https=", 6) == 0)
+			{
+				Selected = Entry.substr(6);
+				break;
+			}
+			if (Selected.empty() && Entry.find(L'=') == std::wstring_view::npos)
+				Selected = Entry;
+		}
+		return std::string(Selected.begin(), Selected.end());
+	}
+
+	// CPakParser passes the process proxy and bypass list to cpp-httplib. No Unreal equivalent.
+	void ConfigureProxy(httplib::Client& Client, const FEndpoint& Endpoint)
+	{
+		if (!Endpoint.bSecure)
+			return;
+		auto Proxy = ReadEnvironment("HTTPS_PROXY");
+		if (Proxy.empty())
+			Proxy = ReadEnvironment("ALL_PROXY");
+		if (Proxy.empty())
+			Proxy = ReadWindowsProxy(Endpoint.Origin);
+		httplib::detail::UrlComponents Parts;
+		int Port = 80;
+		if (Proxy.find_first_of("?#") != std::string::npos || !httplib::detail::parse_url(Proxy, Parts) || Parts.host.empty()
+			|| (!Parts.scheme.empty() && Parts.scheme != "http")
+			|| (!Parts.path.empty() && Parts.path != "/")
+			|| (!Parts.port.empty() && !httplib::detail::parse_port(Parts.port, Port)))
+			return;
+
+		auto Entries = ReadEnvironment("NO_PROXY");
+		std::vector<std::string> Bypass{"localhost", "127.0.0.1", "::1"};
+		for (std::string_view Remaining = Entries; !Remaining.empty();)
+		{
+			const auto Comma = Remaining.find(',');
+			Bypass.emplace_back(Remaining.substr(0, Comma));
+			if (Comma == std::string_view::npos)
+				break;
+			Remaining.remove_prefix(Comma + 1);
+		}
+		Client.set_proxy(Parts.host, Port);
+		Client.set_no_proxy(Bypass);
+	}
+
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandContentInstaller.cpp: issue a partition range request.
 	bool FetchRange(const FEndpoint& Endpoint, const FPartition& Partition, uint64_t Offset, std::span<uint8_t> Data)
 	{
-		using FHttpHandle = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
-		static const FHttpHandle Session(WinHttpOpen(L"CPakParser", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-			WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0), WinHttpCloseHandle);
-		if (!Session)
-			return false;
-		const FHttpHandle Connection(WinHttpConnect(Session.get(), Endpoint.Host.c_str(), Endpoint.Port, 0), WinHttpCloseHandle);
-		if (!Connection)
-			return false;
-		const auto Hash = Hex<wchar_t>(Partition.Hash);
-		auto Object = Endpoint.Path;
-		Object.append(L"/").append(Hash, 0, 2).append(L"/").append(Hash).append(L".iopart");
-		const FHttpHandle Request(WinHttpOpenRequest(Connection.get(), L"GET", Object.c_str(), nullptr,
-			WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, Endpoint.bSecure ? WINHTTP_FLAG_SECURE : 0), WinHttpCloseHandle);
-		if (!Request)
-			return false;
-		WinHttpSetTimeouts(Request.get(), 5000, 5000, 10000, 10000);
-		const auto Range = std::to_wstring(Offset) + L"-" + std::to_wstring(Offset + Data.size() - 1);
-		const auto Header = L"Range: bytes=" + Range + L"\r\n";
-		if (!WinHttpSendRequest(Request.get(), Header.c_str(), DWORD(Header.size()),
-			WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(Request.get(), nullptr))
-			return false;
-
-		DWORD Status = 0, StatusSize = sizeof Status;
-		wchar_t ContentRange[128]{};
-		DWORD RangeSize = sizeof ContentRange;
-		if (!WinHttpQueryHeaders(Request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-			WINHTTP_HEADER_NAME_BY_INDEX, &Status, &StatusSize, WINHTTP_NO_HEADER_INDEX) || Status != 206
-			|| !WinHttpQueryHeaders(Request.get(), WINHTTP_QUERY_CONTENT_RANGE, WINHTTP_HEADER_NAME_BY_INDEX,
-				ContentRange, &RangeSize, WINHTTP_NO_HEADER_INDEX)
-			|| ContentRange != L"bytes " + Range + L"/" + std::to_wstring(Partition.Size))
-			return false;
-
-		size_t Read = 0;
-		while (Read < Data.size())
+		// CPakParser reuses the connection for successive ranges on the same host.
+		thread_local std::string Origin;
+		thread_local std::optional<httplib::Client> Client;
+		if (!Client || Origin != Endpoint.Origin)
 		{
-			DWORD Count;
-			if (!WinHttpReadData(Request.get(), Data.data() + Read, DWORD(Data.size() - Read), &Count) || !Count)
-				return false;
-			Read += Count;
+			Client.emplace(Endpoint.Origin);
+			Origin = Endpoint.Origin;
+			Client->set_keep_alive(true);
+			Client->set_connection_timeout(5);
+			Client->set_read_timeout(10);
+			Client->set_write_timeout(10);
+			Client->set_decompress(false);
+			ConfigureProxy(*Client, Endpoint);
 		}
-		uint8_t Extra;
-		DWORD Count;
-		return WinHttpReadData(Request.get(), &Extra, 1, &Count) && Count == 0;
+		const auto Hash = Hex<char>(Partition.Hash);
+		auto Object = Endpoint.Path;
+		Object.append("/").append(Hash, 0, 2).append("/").append(Hash).append(".iopart");
+		const auto Range = std::to_string(Offset) + "-" + std::to_string(Offset + Data.size() - 1);
+		const auto ExpectedRange = "bytes " + Range + "/" + std::to_string(Partition.Size);
+		size_t Written = 0;
+		const auto Response = Client->Get(Object, {{"Range", "bytes=" + Range}, {"Accept-Encoding", "identity"}},
+			[&](const httplib::Response& Headers)
+			{
+				// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandContentInstaller.cpp: accept only the requested partition range.
+				return Headers.status == 206 && Headers.get_header_value_count("Content-Range") == 1
+					&& Headers.get_header_value("Content-Range") == ExpectedRange;
+			},
+			[&](const char* Bytes, size_t Count)
+			{
+				if (Count > Data.size() - Written)
+					return false;
+				std::memcpy(Data.data() + Written, Bytes, Count);
+				Written += Count;
+				return true;
+			});
+		return Response && Written == Data.size();
 	}
 }
 
@@ -454,7 +547,7 @@ bool FOnDemandIoStore::Mount(const std::filesystem::path& Path)
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: set the chunk URL at mount.
 	auto Endpoint = ParseEndpoint(!State->HostOverride.empty() ? State->HostOverride
 		: HostGroup == "BPS" ? "https://egdownload.fastly-edge.com" : "");
-	Endpoint.Path.append(ChunksDirectory.begin(), ChunksDirectory.end());
+	Endpoint.Path += ChunksDirectory;
 	const auto ReadArray = [&Ar](auto& Array, uint32_t Count)
 	{
 		Array.resize(Count);
@@ -585,7 +678,7 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 			bRead = ReadVerified(CacheFile, 0);
 		}
 
-		if (!bRead && Chunk->Partition < Container.Partitions.size() && !Container.Endpoint.Host.empty())
+		if (!bRead && Chunk->Partition < Container.Partitions.size() && !Container.Endpoint.Origin.empty())
 		{
 			const auto& Partition = Container.Partitions[Chunk->Partition];
 			if (Chunk->Offset <= Partition.Size && DiskSize <= Partition.Size - Chunk->Offset)
