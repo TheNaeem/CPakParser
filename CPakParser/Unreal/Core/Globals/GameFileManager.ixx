@@ -14,6 +14,11 @@ import CPakParser.Map;
 import <optional>;
 import <string>;
 import <vector>;
+// Runtime/Core/Private/IO/IoDispatcher.cpp: mounted chunk backends.
+import :ForwardDeclarations;
+import CPakParser.IOStore.ChunkId;
+import CPakParser.IOStore.OffsetAndLength;
+import <mutex>;
 
 #if HASH_DIRECTORY_INDEX
 
@@ -43,6 +48,11 @@ public:
 	bool DirectoryExists(std::string& Dir);
 	std::optional<FPakDirectory> TryGetDirectory(std::string& Dir);
 
+	// Runtime/Core/Private/IO/IoDispatcher.cpp: mounted chunk backends.
+	void RegisterIoStoreReader(const TSharedPtr<FIoStoreReader>& Reader);
+	// Runtime/Core/Private/IO/IoDispatcher.cpp: search the other backends after checking the source container.
+	TSharedPtr<FIoStoreReader> FindIoStoreChunk(FIoChunkId& Chunk, FIoOffsetAndLength& Range, const FIoStoreReader* Skip = nullptr);
+
 	void SerializePakIndexes(FArchive& Ar, std::string& MountPoint, TSharedPtr<IDiskFile> AssociatedPak);
 
 #if HASH_DIRECTORY_INDEX
@@ -62,4 +72,7 @@ public:
 private:
 
 	FDirectoryIndex FileLibrary;
+	// Runtime/Core/Private/IO/IoDispatcher.cpp: mounted chunk backends.
+	std::mutex IoStoreReadersLock;
+	std::vector<TWeakPtr<FIoStoreReader>> IoStoreReaders;
 };

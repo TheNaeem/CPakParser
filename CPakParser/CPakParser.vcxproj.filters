@@ -21,6 +21,11 @@
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoStoreToc.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.ixx" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.cpp" />
+    <ClCompile Include="..\Dependencies\BLAKE3\blake3.c" />
+    <ClCompile Include="..\Dependencies\BLAKE3\blake3_dispatch.c" />
+    <ClCompile Include="..\Dependencies\BLAKE3\blake3_portable.c" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoStoreToc.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoTocResource.cpp" />
     <ClCompile Include="Unreal\Misc\Compression\Oodle.cpp" />

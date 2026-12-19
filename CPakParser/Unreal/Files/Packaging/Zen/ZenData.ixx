@@ -63,7 +63,9 @@ export struct FBulkDataMapEntry
 	int64_t DuplicateSerialOffset;
 	int64_t SerialSize;
 	uint32_t Flags;
-	uint32_t Pad;
+	// Runtime/CoreUObject/Public/Serialization/AsyncLoading2.h: FZenBulkDataLookupTableEntry.
+	uint8_t CookedIndex;
+	uint8_t Pad[3];
 };
 
 // Runtime/CoreUObject/Public/Serialization/AsyncLoading2.h: EZenPackageVersion.
@@ -125,6 +127,9 @@ export struct FZenPackageHeaderData
 
 	// Runtime/CoreUObject/Public/Serialization/AsyncLoading2.h: FZenPackageSummary, pre-UE5.3 export bundles.
 	bool bLegacyExportOrder;
+
+	// Runtime/CoreUObject/Internal/Serialization/ZenPackageHeader.h: FZenPackageHeader.
+	bool bHasInlineBulkDataSection = false;
 
 	__forceinline bool HasFlags(uint32_t Flags)
 	{

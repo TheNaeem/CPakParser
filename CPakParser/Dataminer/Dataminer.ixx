@@ -16,6 +16,9 @@ export import CPakParser.Encryption.AES;
 export import CPakParser.Files.ExportState;
 export import CPakParser.Map;
 import CPakParser.Paks.PakFile;
+// CPakParser loads a texture by soft object path. No Unreal equivalent for the parser API.
+export import CPakParser.Paths.SoftObjectPath;
+export import CPakParser.Texture2D;
 
 export class Dataminer
 {
@@ -27,6 +30,10 @@ public:
 
 		static void WithLogging(bool bEnableLogging);
 		static void WithOodleDecompressor(const char* OodleDllPath);
+		// CPakParser controls its local on-demand cache and transport. No Unreal equivalent for the parser API.
+		static void WithIoCacheLocation(const char* Directory);
+		static void WithIoCaching(bool bEnableCaching);
+		static void WithOnDemandHost(const char* BaseUrl);
 	};
 
 private:
@@ -43,9 +50,12 @@ private:
 	void DeferMount(const std::string& Path, const FGuid& Guid);
 	bool MountPak(std::string InPakFilePath, bool bLoadIndex = true);
 	void MountAllPakFiles();
+	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: initialize on-demand support.
+	void InitializeOnDemand();
 	void OnPakMounted(TSharedPtr<FPakFile> Pak);
 
 	void SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISerializableFile> OutFile);
+	TObjectPtr<UTexture2D> LoadTexture(std::string PackageName, std::string ExportName);
 
 public:
 
@@ -89,11 +99,20 @@ public:
 	UPackagePtr LoadPackage(FFileEntryInfo& Entry);
 	UPackagePtr LoadPackage(FGameFilePath Path, FExportState& State);
 	UPackagePtr LoadPackage(FFileEntryInfo& Entry, FExportState& State);
+	// Runtime/Engine/Private/StreamableManager.cpp: resolve an on-demand soft object path when needed.
+	TObjectPtr<UTexture2D> LoadTexture(FSoftObjectPath Path);
 
 	template <typename T = UObject>
 	TObjectPtr<T> LoadObject(FGameFilePath Path)
 	{
 		static_assert(std::is_base_of<UObject, T>::value, "Type passed into LoadObject must be a UObject type");
+
+		// Runtime/Core/Private/IO/PackageId.cpp: resolve Unreal long package names by package ID.
+		if constexpr (std::is_same_v<T, UTexture2D>)
+		{
+			if (Path.Directory.starts_with("../../..//"))
+				return LoadTexture(Path.Directory.substr(9) + Path.FileName, Path.ExportName);
+		}
 
 		FExportState State;
 		State.TargetObject = std::make_shared<T>();

@@ -80,6 +80,15 @@ public:
 		return static_cast<EIoChunkType>(Id[11]);
 	}
 
+	// Runtime/Core/Public/IO/IoChunkId.h: CreateBulkDataIoChunkId.
+	FIoChunkId WithBulkType(EIoChunkType Type, uint8_t CookedIndex) const
+	{
+		auto Chunk = *this;
+		Chunk.Id[10] = CookedIndex;
+		Chunk.Id[11] = static_cast<uint8_t>(Type);
+		return Chunk;
+	}
+
 	friend size_t hash_value(FIoChunkId const& in)
 	{
 		uint32_t Hash = 5381;

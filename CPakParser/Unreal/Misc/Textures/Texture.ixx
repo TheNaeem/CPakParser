@@ -3,6 +3,8 @@ export module CPakParser.Texture;
 export import CPakParser.Core;
 import <cstdint>;
 import CPakParser.Misc.BulkData;
+// Runtime/RenderAssets/Public/Engine/TexturePlatformData.h: FTexturePlatformData::Mips.
+import <vector>;
 
 export class FStripDataFlags
 {
@@ -105,13 +107,16 @@ export struct FTexture2DMipMap
 
 	FTexture2DMipMap() = default;
 
-	void Serialize(FArchive& Ar, UObject* Owner, int32_t MipIndex)
+	// Runtime/RenderAssets/Private/Texture2DMipMap.cpp: FTexture2DMipMap::Serialize.
+	bool Serialize(FArchive& Ar)
 	{
-		BulkData.Serialize(Ar, Owner);
+		if (!BulkData.Serialize(Ar) || !Ar.CanRead(3 * sizeof(int32_t)))
+			return false;
 
 		Ar << SizeX;
 		Ar << SizeY;
 		Ar << SizeZ;
+		return SizeX > 0 && SizeY > 0 && SizeZ > 0;
 	}
 };
 
@@ -150,6 +155,8 @@ export struct FTexturePlatformData
 	uint32_t PackedData;
 	EPixelFormat PixelFormat;
 	FOptData OptData;
+	// Runtime/RenderAssets/Public/Engine/TexturePlatformData.h: FTexturePlatformData::Mips.
+	std::vector<FTexture2DMipMap> Mips;
 
 	FTexturePlatformData()
 		: SizeX(0)
@@ -162,11 +169,14 @@ export struct FTexturePlatformData
 private:
 	static constexpr uint32_t BitMask_CubeMap = 1u << 31u;
 	static constexpr uint32_t BitMask_HasOptData = 1u << 30u;
-	static constexpr uint32_t BitMask_NumSlices = BitMask_HasOptData - 1u;
+	// Runtime/RenderAssets/Public/Engine/TexturePlatformData.h: FTexturePlatformData::PackedData.
+	static constexpr uint32_t BitMask_HasCpuCopy = 1u << 29u;
+	static constexpr uint32_t BitMask_NumSlices = BitMask_HasCpuCopy - 1u;
 
 public:
 
-	void Serialize(FArchive& Ar, class UTexture* Owner);
+	// Runtime/RenderAssets/Private/TexturePlatformData.cpp: SerializePlatformData.
+	bool Serialize(FArchive& Ar, int64_t End);
 
 	inline void SetPackedData(int32_t InNumSlices, bool bInHasOptData, bool bInCubeMap)
 	{
@@ -201,7 +211,8 @@ public:
 
 export class UTexture : public UObject
 {
-private:
+// Runtime/RenderAssets/Private/Texture.cpp: UTexture::GetRunningPlatformData.
+protected:
 
 	FTexturePlatformData PlatformData;
 
@@ -211,8 +222,19 @@ public:
 	{
 		UObject::Serialize(Ar);
 
+		// Runtime/CoreUObject/Private/UObject/Obj.cpp: UObject::Serialize, optional object GUID.
+		bool bHasGuid = false;
+		if (!HasAnyFlags(RF_ClassDefaultObject) && Ar.CanRead(sizeof(uint32_t)))
+		{
+			Ar << bHasGuid;
+			if (bHasGuid)
+				Ar.SeekCur(16);
+		}
+
+		// Runtime/RenderAssets/Private/Texture.cpp: UTexture::Serialize, strip flags.
 		Ar.SeekCur<FStripDataFlags>();
 	}
 
-	void SerializeCookedPlatformData(FArchive& Ar);
+	// Runtime/RenderAssets/Private/Texture.cpp: UTexture::SerializeCookedPlatformData.
+	void SerializeCookedPlatformData(FArchive& Ar, bool bSerializeMipData);
 };

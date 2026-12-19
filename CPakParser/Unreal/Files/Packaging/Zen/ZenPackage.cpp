@@ -12,6 +12,8 @@ import CPakParser.Core;
 import CPakParser.Package.ObjectIndex;
 import CPakParser.Packaging.LazyPackage;
 import CPakParser.Zen.Data;
+// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::ExportBufferBegin.
+import CPakParser.Serialization.MemoryReader;
 
 template <typename T = UObject>
 TObjectPtr<T> CreateScriptObject(TSharedPtr<GContext> Context, FPackageObjectIndex& Index)
@@ -198,7 +200,12 @@ std::optional<UObjectPtr> UZenPackage::TrySerializeExport(FZenPackageData& Packa
 		Object->GetClass()->SerializeDefaultObject(Object, Ar);
 	}*/
 
-	Object->Serialize(*PackageData.Reader);
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: bound the archive to the current export.
+	auto& Reader = static_cast<FMemoryReader&>(*PackageData.Reader);
+	const auto PackageLimit = Reader.TotalSize();
+	Reader.SetLimitSize(Reader.Tell() + Export.CookedSerialSize);
+	Object->Serialize(Reader);
+	Reader.SetLimitSize(PackageLimit);
 
 	Log("Serialized export %s", Object->Name.c_str());
 

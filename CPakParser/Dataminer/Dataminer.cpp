@@ -2,6 +2,7 @@ module;
 
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
+#include <filesystem>
 
 // CPakParser module ownership. No Unreal equivalent.
 module CPakParser.Dataminer;
@@ -9,10 +10,49 @@ module CPakParser.Dataminer;
 import CPakParser.Core.GlobalContext;
 import CPakParser.Compression.Oodle;
 import CPakParser.Logging;
+import CPakParser.IOStore.OnDemand;
 // getters and setters
 
 static const std::string BaseMountPoint("../../../");
 
+// CPakParser snapshots on-demand options when it mounts the first manifest. No Unreal equivalent for the parser API.
+struct FOnDemandOptions
+{
+	std::filesystem::path CacheOverride;
+	std::string HostOverride;
+	bool bCaching = true;
+};
+static std::mutex OnDemandOptionsLock;
+static FOnDemandOptions OnDemandOptions;
+
+void Dataminer::Options::WithIoCacheLocation(const char* Directory)
+{
+	std::lock_guard Lock(OnDemandOptionsLock);
+	OnDemandOptions.CacheOverride = Directory ? std::filesystem::path(Directory) : std::filesystem::path{};
+}
+
+void Dataminer::Options::WithIoCaching(bool bEnableCaching)
+{
+	std::lock_guard Lock(OnDemandOptionsLock);
+	OnDemandOptions.bCaching = bEnableCaching;
+}
+
+void Dataminer::Options::WithOnDemandHost(const char* BaseUrl)
+{
+	std::lock_guard Lock(OnDemandOptionsLock);
+	OnDemandOptions.HostOverride = BaseUrl ? BaseUrl : "";
+}
+
+// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: initialize the install cache and dispatcher.
+void Dataminer::InitializeOnDemand()
+{
+	FOnDemandOptions Settings;
+	{
+		std::lock_guard Lock(OnDemandOptionsLock);
+		Settings = OnDemandOptions;
+	}
+	Context->OnDemandStore = std::make_shared<FOnDemandIoStore>(Settings.bCaching, Settings.CacheOverride, std::move(Settings.HostOverride));
+}
 
 void Dataminer::Options::WithLogging(bool bEnableLogging)
 {

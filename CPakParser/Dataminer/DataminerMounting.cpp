@@ -13,6 +13,7 @@ import CPakParser.Core.GlobalContext;
 import CPakParser.IOStore.TocResource;
 import CPakParser.Core;
 import CPakParser.Paks.PakFile;
+import CPakParser.IOStore.OnDemand;
 
 void Dataminer::OnPakMounted(TSharedPtr<FPakFile> Pak)
 {
@@ -114,12 +115,16 @@ void Dataminer::MountAllPakFiles()
 {
 	std::vector<std::filesystem::path> PakFiles;
 	std::vector<std::filesystem::path> TocFiles;
+	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandConfig.cpp: FindTocFiles.
+	std::vector<std::filesystem::path> OnDemandTocs;
 	for (auto& File : std::filesystem::directory_iterator(PaksDirectory))
 	{
 		if (File.path().extension() == ".pak")
 			PakFiles.push_back(File.path());
 		else if (File.path().extension() == ".utoc" && File.path().filename() != "global.utoc")
 			TocFiles.push_back(File.path());
+		else if (File.path().extension() == ".uondemandtoc")
+			OnDemandTocs.push_back(File.path());
 	}
 
 	flat_hash_set<std::filesystem::path> MountedNames;
@@ -134,6 +139,18 @@ void Dataminer::MountAllPakFiles()
 	for (const auto& TocPath : TocFiles)
 		if (!MountedNames.contains(TocPath))
 			MountToc(TocPath.string());
+	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: CreateContainersFromToc.
+	if (!OnDemandTocs.empty())
+	{
+		InitializeOnDemand();
+		for (const auto& TocPath : OnDemandTocs)
+		{
+			if (Context->OnDemandStore->Mount(TocPath))
+				Log("Successfully mounted on-demand TOC %s", TocPath.string().c_str());
+			else
+				LogWarn("Could not mount on-demand TOC %s", TocPath.string().c_str());
+		}
+	}
 
 	Log("Finished mounting available archives");
 }

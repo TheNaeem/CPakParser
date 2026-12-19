@@ -87,7 +87,7 @@ public:
 	}
 
 	// CPakParser package interface. No Unreal equivalent.
-	UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState) override
+	UPackagePtr CreatePackage(FArchive& Ar, FFileEntryInfo& Entry, TSharedPtr<GContext> Context, FExportState& ExportState) override
 	{
 		return nullptr; // TODO:
 	}

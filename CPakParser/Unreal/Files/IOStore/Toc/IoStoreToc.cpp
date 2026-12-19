@@ -13,6 +13,8 @@ import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.Container;
 import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.IOStore.TocResource;
+// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: external bulk data can be on demand.
+import CPakParser.IOStore.OnDemand;
 import CPakParser.Package.Index;
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: package-store lookup.
 import CPakParser.Package.Id;
@@ -27,18 +29,27 @@ import CPakParser.Files.ExportState;
 import CPakParser.Names.MappedName;
 import CPakParser.Package.ObjectIndex;
 import CPakParser.Versions.PackageFileVersion;
+// Runtime/Core/Public/Serialization/Archive.h: FArchive::SerializeBulkData.
+import <functional>;
 
 class FIoExportArchive : public FMemoryReader
 {
 public:
 
-	// CPakParser passes package mappings to nested serializers. No Unreal equivalent.
-	FIoExportArchive(uint8_t* InBytes, size_t Size, FZenPackageData& InPackageData, GContext& InContext)
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::SerializeBulkData.
+	FIoExportArchive(uint8_t* InBytes, size_t Size, FZenPackageData& InPackageData, GContext& InContext,
+		const TSharedPtr<FIoStoreReader>& InSourceReader, FIoChunkId InPackageChunk, FIoOffsetAndLength InPackageRange,
+		TSharedPtr<const std::vector<uint8_t>> InPackageBytes)
 		: FMemoryReader(InBytes, Size), PackageData(InPackageData), Context(InContext)
+		, SourceReader(InSourceReader), PackageChunk(InPackageChunk), PackageRange(InPackageRange)
+		, PackageBytes(std::move(InPackageBytes))
 	{
 	}
 
 	FArchive& operator<<(FName& Name) override;
+
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::SerializeBulkData.
+	bool SerializeBulkData(uint64_t& Size, std::function<bool(uint8_t*)>& ReadPayload, int32_t ElementSize) override;
 
 	virtual FArchive& operator<<(UObjectPtr& Object) override
 	{
@@ -83,7 +94,161 @@ public:
 
 	// CPakParser mapping lookup state. No Unreal equivalent.
 	GContext& Context;
+
+private:
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::SerializeBulkData.
+	TSharedPtr<FIoStoreReader> SourceReader;
+	FIoChunkId PackageChunk;
+	FIoOffsetAndLength PackageRange;
+	TSharedPtr<const std::vector<uint8_t>> PackageBytes;
 };
+
+// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::SerializeBulkMeta and SerializeBulkData.
+bool FIoExportArchive::SerializeBulkData(uint64_t& Size, std::function<bool(uint8_t*)>& ReadPayload, int32_t ElementSize)
+{
+	constexpr uint32_t PayloadAtEndOfFile = 1 << 0;
+	constexpr uint32_t SerializeCompressed = 1 << 1;
+	constexpr uint32_t Unused = 1 << 5;
+	constexpr uint32_t OptionalPayload = 1 << 11;
+	constexpr uint32_t MemoryMappedPayload = 1 << 12;
+	constexpr uint32_t Size64Bit = 1 << 13;
+	constexpr uint32_t DuplicateNonOptionalPayload = 1 << 14;
+	constexpr uint32_t BadDataVersion = 1 << 15;
+
+	auto& Header = PackageData.Header;
+	FBulkDataMapEntry Bulk{};
+	int64_t SizeOnDisk = 0;
+	if (!Header.BulkDataMap.empty())
+	{
+		int32_t Index = 0;
+		if (!CanRead(sizeof(Index)))
+			return false;
+		*this << Index;
+		if (Index < 0 || size_t(Index) >= Header.BulkDataMap.size())
+			return false;
+		Bulk = Header.BulkDataMap[Index];
+		SizeOnDisk = Bulk.SerialSize;
+	}
+	else
+	{
+		// Runtime/CoreUObject/Private/Serialization/BulkData.cpp: FBulkMetaResource.
+		if (!CanRead(sizeof(Bulk.Flags)))
+			return false;
+		*this << Bulk.Flags;
+		const bool b64Bit = (Bulk.Flags & Size64Bit) != 0;
+		const int64_t SizeFieldBytes = b64Bit ? sizeof(int64_t) : sizeof(int32_t);
+		if (!CanRead(2 * SizeFieldBytes + sizeof(Bulk.SerialOffset)))
+			return false;
+		int64_t ElementCount = 0;
+		if (b64Bit)
+			*this << ElementCount << SizeOnDisk;
+		else
+		{
+			int32_t Count = 0;
+			int32_t DiskBytes = 0;
+			*this << Count << DiskBytes;
+			ElementCount = Count;
+			SizeOnDisk = DiskBytes;
+		}
+		*this << Bulk.SerialOffset;
+		if (ElementCount < 0 || ElementCount > INT64_MAX / ElementSize || SizeOnDisk < 0)
+			return false;
+		Bulk.SerialSize = ElementCount * ElementSize;
+		if (Bulk.Flags & BadDataVersion)
+		{
+			if (!CanRead(sizeof(uint16_t)))
+				return false;
+			SeekCur<uint16_t>();
+		}
+		if (Bulk.Flags & DuplicateNonOptionalPayload)
+		{
+			const auto DuplicatePrefixSize = sizeof(uint32_t) + SizeFieldBytes;
+			if (!CanRead(DuplicatePrefixSize + sizeof(Bulk.DuplicateSerialOffset)))
+				return false;
+			SeekCur(DuplicatePrefixSize);
+			*this << Bulk.DuplicateSerialOffset;
+		}
+	}
+
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: inline and streamed bulk data.
+	if (Bulk.SerialSize < 0)
+		return false;
+	if (!Bulk.SerialSize || (Bulk.Flags & Unused))
+		return true;
+	auto Reader = SourceReader;
+	auto Range = PackageRange;
+	FIoChunkId Chunk = PackageChunk;
+	const bool bInline = !(Bulk.Flags & PayloadAtEndOfFile);
+	if (bInline)
+	{
+		if (!Header.bHasInlineBulkDataSection)
+		{
+			if (!CanRead(SizeOnDisk))
+				return false;
+			Bulk.SerialOffset = Header.PackageSummary.HeaderSize + Tell();
+			SeekCur(SizeOnDisk);
+		}
+	}
+	else
+	{
+		// Runtime/Core/Private/IO/IoDispatcher.cpp: check the package's container, then other mounted backends.
+		const auto SourceToc = SourceReader ? SourceReader->GetToc() : nullptr;
+		const auto FindRange = [&](EIoChunkType Type)
+		{
+			Chunk = PackageChunk.WithBulkType(Type, Bulk.CookedIndex);
+			if (SourceToc)
+			{
+				Range = SourceToc->GetOffsetAndLength(Chunk);
+				if (Range.IsValid())
+				{
+					Reader = SourceReader;
+					return true;
+				}
+			}
+			Reader = Context.FilesManager.FindIoStoreChunk(Chunk, Range, SourceReader.get());
+			if (Reader)
+				return true;
+			// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: resolve metadata without reading the payload.
+			const auto& Store = Context.OnDemandStore;
+			Range = {};
+			Range.SetLength(Store ? Store->GetChunkSize(Chunk) : 0);
+			return Range.IsValid();
+		};
+		const auto Type = (Bulk.Flags & MemoryMappedPayload) ? EIoChunkType::MemoryMappedBulkData
+			: (Bulk.Flags & OptionalPayload) ? EIoChunkType::OptionalBulkData : EIoChunkType::BulkData;
+		if ((Bulk.Flags & DuplicateNonOptionalPayload) && FindRange(EIoChunkType::OptionalBulkData))
+		{
+			Bulk.SerialOffset = Bulk.DuplicateSerialOffset;
+		}
+		else if (!FindRange(Type))
+			return true;
+	}
+	if (!Range.IsValid() || (Bulk.Flags & SerializeCompressed))
+		return true;
+	if (Bulk.SerialOffset < 0 || uint64_t(Bulk.SerialOffset) > Range.GetLength()
+		|| uint64_t(Bulk.SerialSize) > Range.GetLength() - Bulk.SerialOffset)
+		return false;
+
+	// Runtime/CoreUObject/Private/Serialization/BulkDataStreaming.cpp: defer reading the payload.
+	Size = Bulk.SerialSize;
+	if (Reader)
+		ReadPayload = [Reader = std::move(Reader), Offset = Range.GetOffset() + Bulk.SerialOffset, Size](uint8_t* Out)
+		{
+			return Reader->Read(Offset, Size, Out);
+		};
+	else if (bInline && PackageBytes)
+		ReadPayload = [Bytes = PackageBytes, Offset = uint64_t(Bulk.SerialOffset), Size](uint8_t* Out)
+		{
+			memcpyfst(Out, Bytes->data() + Offset, Size);
+			return true;
+		};
+	else
+		ReadPayload = [Store = Context.OnDemandStore, Chunk, Offset = uint64_t(Bulk.SerialOffset), Size](uint8_t* Out)
+		{
+			return Store && Store->Read(Chunk, Offset, Size, Out);
+		};
+	return true;
+}
 
 // Runtime/CoreUObject/Private/UObject/Class.cpp: UStruct::SerializeBin.
 UObjectPtr ReadStructProperties(FArchive& Ar, UStructPtr Struct)
@@ -152,19 +317,18 @@ void FIoStoreToc::SetReader(TSharedPtr<class FIoStoreReader> InReader)
 	Reader = InReader;
 }
 
+// Runtime/Core/Private/IO/IoStore.cpp: FIoStoreTocResource::GetTocEntryIndex.
 int32_t FIoStoreToc::GetTocEntryIndex(struct FIoChunkId& ChunkId)
 {
-	return ChunkIdToIndex[ChunkId];
+	const auto It = ChunkIdToIndex.find(ChunkId);
+	return It == ChunkIdToIndex.end() ? INDEX_NONE : It->second;
 }
 
+// Runtime/Core/Private/IO/IoStore.cpp: FIoStoreTocResource::GetTocEntryIndex.
 FIoOffsetAndLength FIoStoreToc::GetOffsetAndLength(FIoChunkId& ChunkId)
 {
-	if (!ChunkIdToIndex.contains(ChunkId))
-		return FIoOffsetAndLength();
-
-	auto Index = ChunkIdToIndex[ChunkId];
-
-	return Toc->ChunkOffsetLengths[Index];
+	const auto Index = GetTocEntryIndex(ChunkId);
+	return Index == INDEX_NONE ? FIoOffsetAndLength() : Toc->ChunkOffsetLengths[Index];
 }
 
 std::vector<uint8_t> FIoStoreToc::ReadEntry(FFileEntryInfo& Entry)
@@ -390,7 +554,7 @@ static bool ReadOffsetTableZenPackageHeader(FMemoryReader& Ar, FZenPackageHeader
 
 // Runtime/CoreUObject/Private/Serialization/ZenPackageHeader.cpp: FZenPackageHeader::MakeView.
 static bool ReadZenPackageHeader(FMemoryReader& Ar, FZenPackageHeaderData& Header,
-	FIoContainerHeader& Container, const FPackageFileVersion& DefaultVersion)
+	FIoContainerHeader* Container, const FPackageFileVersion& DefaultVersion)
 {
 	constexpr int64_t OffsetTableStart = 16;
 	if (!Ar.CanRead(OffsetTableStart + sizeof(FZenOffsetTableEntry)))
@@ -398,8 +562,10 @@ static bool ReadZenPackageHeader(FMemoryReader& Ar, FZenPackageHeaderData& Heade
 
 	auto* Bytes = static_cast<uint8_t*>(Ar.Data());
 	const bool bHasOffsetTable = memcmp(Bytes + OffsetTableStart, "SPOT", 4) == 0;
-	Header.bLegacyExportOrder = !bHasOffsetTable && (Container.IsValid()
-		? Container.SerializedVersion < EIoContainerHeaderVersion::NoExportInfo
+	// Runtime/CoreUObject/Private/Serialization/ZenPackageHeader.cpp: ReadFromOffsetTable.
+	Header.bHasInlineBulkDataSection = bHasOffsetTable;
+	Header.bLegacyExportOrder = !bHasOffsetTable && (Container && Container->IsValid()
+		? Container->SerializedVersion < EIoContainerHeaderVersion::NoExportInfo
 		: DefaultVersion < EUnrealEngineObjectUE5Version::DATA_RESOURCES);
 	uint32_t CellExportCount = 0;
 	const bool bReadHeader = bHasOffsetTable ? ReadOffsetTableZenPackageHeader(Ar, Header, CellExportCount)
@@ -431,37 +597,62 @@ static bool ReadZenPackageHeader(FMemoryReader& Ar, FZenPackageHeaderData& Heade
 
 	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: package initialization uses the package-store entry.
 	Header.PackageName = Header.NameMap.GetName(Summary.Name);
-	const auto StoreEntry = Container.PackageStore.find(FPackageId(Header.PackageName));
-	if (StoreEntry != Container.PackageStore.end() && StoreEntry->second->ImportedPackages.Num())
+	if (Container)
 	{
-		const auto& Imported = StoreEntry->second->ImportedPackages;
-		Header.ImportedPackageIds.assign(Imported.Data(), Imported.Data() + Imported.Num());
+		const auto StoreEntry = Container->PackageStore.find(FPackageId(Header.PackageName));
+		if (StoreEntry != Container->PackageStore.end() && StoreEntry->second->ImportedPackages.Num())
+		{
+			const auto& Imported = StoreEntry->second->ImportedPackages;
+			Header.ImportedPackageIds.assign(Imported.Data(), Imported.Data() + Imported.Num());
+		}
 	}
 	Header.AllExportDataPtr = Bytes + Summary.HeaderSize;
 	return true;
 }
 
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FAsyncPackage2::Event_ProcessPackageSummary.
-UPackagePtr FIoStoreToc::CreatePackage(FArchive& Ar, TSharedPtr<class GContext> Context, FExportState& ExportState)
+UPackagePtr FIoStoreToc::CreatePackage(FArchive& Ar, FFileEntryInfo& Entry, TSharedPtr<class GContext> Context, FExportState& ExportState)
+{
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: keep the source package chunk for bulk reads.
+	const auto TocIndex = Entry.GetTocIndex();
+	if (TocIndex >= Toc->ChunkIds.size() || TocIndex >= Toc->ChunkOffsetLengths.size())
+		return nullptr;
+	return CreateZenPackage(Ar, std::move(Context), ExportState, Toc->ChunkIds[TocIndex], Reader, Toc->ChunkOffsetLengths[TocIndex]);
+}
+
+// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: process package bytes from either IoStore backend.
+UPackagePtr FIoStoreToc::CreateZenPackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState,
+	FIoChunkId Chunk, const TSharedPtr<FIoStoreReader>& Source, FIoOffsetAndLength Range,
+	TSharedPtr<const std::vector<uint8_t>> PackageBytes)
 {
 	auto* Bytes = static_cast<uint8_t*>(Ar.Data());
 	if (!Bytes || !Ar.CanRead(1))
 		return nullptr;
 	FMemoryReader PackageAr(Bytes + Ar.Tell(), Ar.TotalSize() - Ar.Tell());
+	if (!Source)
+		Range.SetLength(PackageAr.TotalSize());
 
 	FZenPackageData PackageData;
 	PackageData.ExportState = ExportState;
-	if (!ReadZenPackageHeader(PackageAr, PackageData.Header, Reader->GetContainer().Header, Context->GPackageFileUEVersion))
+	auto* ContainerHeader = Source ? &Source->GetContainer().Header : nullptr;
+	if (!ReadZenPackageHeader(PackageAr, PackageData.Header, ContainerHeader, Context->GPackageFileUEVersion))
 	{
 		LogError("Invalid or unsupported Zen package header");
 		return nullptr;
+	}
+	// CPakParser selects the primary export for an indexed entry without an object name. No Unreal equivalent.
+	if (PackageData.ExportState.LoadTargetOnly && PackageData.ExportState.TargetObjectName.empty())
+	{
+		const auto& Name = PackageData.Header.PackageName;
+		PackageData.ExportState.TargetObjectName = Name.substr(Name.find_last_of('/') + 1);
 	}
 	const auto ExportDataSize = PackageAr.TotalSize() - PackageData.Header.PackageSummary.HeaderSize;
 
 	TObjectPtr<UZenPackage> Package = PackageData.Package = std::make_shared<UZenPackage>(PackageData.Header, Context);
 
 	// CPakParser mapping lookup uses the same context as the package. No Unreal equivalent.
-	PackageData.Reader = std::make_unique<FIoExportArchive>(PackageData.Header.AllExportDataPtr, ExportDataSize, PackageData, *Context);
+	PackageData.Reader = std::make_unique<FIoExportArchive>(PackageData.Header.AllExportDataPtr, ExportDataSize, PackageData, *Context,
+		Source, Chunk, Range, std::move(PackageBytes));
 	PackageData.Reader->SetUnversionedProperties(PackageData.HasFlags(PKG_UnversionedProperties));
 	PackageData.Reader->SetFilterEditorOnly(PackageData.HasFlags(PKG_FilterEditorOnly));
 
@@ -490,10 +681,23 @@ inline FArchive& FIoExportArchive::operator<<(FName& Name)
 {
 	FArchive& Ar = *this;
 
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::operator<<(FName&).
+	if (!Ar.CanRead(2 * sizeof(uint32_t)))
+	{
+		Name = FName();
+		return Ar;
+	}
 	uint32_t NameIndex;
 	Ar << NameIndex;
 	uint32_t Number = 0;
 	Ar << Number;
+
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::HandleBadNameIndex.
+	if (NameIndex >= uint32_t(PackageData.Header.NameMap.Num()))
+	{
+		Name = FName();
+		return Ar;
+	}
 
 	auto MappedName = FMappedName::Create(NameIndex, Number, FMappedName::EType::Package);
 

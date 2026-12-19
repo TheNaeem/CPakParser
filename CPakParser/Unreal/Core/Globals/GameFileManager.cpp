@@ -33,6 +33,31 @@ FDirectoryIndex FGameFileManager::GetFiles()
 	return FileLibrary;
 }
 
+// Runtime/Core/Private/IO/IoDispatcher.cpp: mounted chunk backends.
+void FGameFileManager::RegisterIoStoreReader(const TSharedPtr<FIoStoreReader>& Reader)
+{
+	std::lock_guard Lock(IoStoreReadersLock);
+	IoStoreReaders.push_back(Reader);
+}
+
+// Runtime/Core/Private/IO/IoDispatcher.cpp: chunk lookup across mounted backends.
+TSharedPtr<FIoStoreReader> FGameFileManager::FindIoStoreChunk(FIoChunkId& Chunk, FIoOffsetAndLength& Range, const FIoStoreReader* Skip)
+{
+	std::lock_guard Lock(IoStoreReadersLock);
+	for (auto It = IoStoreReaders.rbegin(); It != IoStoreReaders.rend(); ++It)
+	{
+		auto Reader = It->lock();
+		auto Toc = Reader && Reader.get() != Skip ? Reader->GetToc() : nullptr;
+		if (Toc)
+		{
+			Range = Toc->GetOffsetAndLength(Chunk);
+			if (Range.IsValid())
+				return Reader;
+		}
+	}
+	return nullptr;
+}
+
 FFileEntryInfo FGameFileManager::FindFile(FGameFilePath& Path)
 {
 	return FindFile(Path.Directory, Path.FileName);

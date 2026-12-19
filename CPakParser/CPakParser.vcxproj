@@ -27,6 +27,13 @@
   </ItemGroup>
   <ItemGroup>
     <!-- CPakParser Zstandard build entries. No Unreal equivalent. -->
+    <ClCompile Include="..\Dependencies\BLAKE3\blake3.c" />
+    <ClCompile Include="..\Dependencies\BLAKE3\blake3_dispatch.c">
+      <PreprocessorDefinitions>BLAKE3_NO_SSE2;BLAKE3_NO_SSE41;BLAKE3_NO_AVX2;BLAKE3_NO_AVX512;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\Dependencies\BLAKE3\blake3_portable.c" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.ixx" />
+    <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.cpp" />
     <ClCompile Include="..\Dependencies\zstddeclib.c" />
     <ClCompile Include="Unreal\Misc\Compression\ZStandard.cpp" />
     <ClCompile Include="Unreal\Misc\Compression\ZStandard.ixx" />

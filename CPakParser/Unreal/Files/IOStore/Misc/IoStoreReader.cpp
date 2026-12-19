@@ -235,6 +235,8 @@ bool FIoStoreReader::Initialize(const FAESKey& Key, bool bAllowMissingHeader)
 
 void FIoStoreReader::MountDirectoryIndex(FGameFileManager& GameFiles)
 {
+	// Runtime/Core/Private/IO/IoDispatcher.cpp: register the backend even without a directory index.
+	GameFiles.RegisterIoStoreReader(shared_from_this());
 	if (DirectoryIndex.DirectoryEntries.empty())
 		return;
 

@@ -30,10 +30,12 @@ FGameFilePath::FGameFilePath(std::string InFilePath)
 
 	auto ExportIndex = InFilePath.find_last_of('.');
 
-	if (ExportIndex != std::string::npos)
+	// CPakParser accepts a cooked filename or an object path. No Unreal equivalent.
+	if (ExportIndex != std::string::npos && ExportIndex >= FileNameIndex)
 	{
 		FileName = InFilePath.substr(FileNameIndex, ExportIndex - FileNameIndex);
-		ExportName = InFilePath.substr(ExportIndex + 1);
+		ExportName = InFilePath.compare(ExportIndex, std::string::npos, ".uasset") == 0
+			? FileName : InFilePath.substr(ExportIndex + 1);
 	}
 	else
 	{

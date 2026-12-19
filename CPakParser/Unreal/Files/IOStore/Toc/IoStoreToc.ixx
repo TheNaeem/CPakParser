@@ -38,7 +38,12 @@ public:
 
 	FIoOffsetAndLength GetOffsetAndLength(FIoChunkId& ChunkId); 
 	std::vector<uint8_t> ReadEntry(FFileEntryInfo& Entry) override;
-	UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState) override;
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive uses the package chunk ID.
+	UPackagePtr CreatePackage(FArchive& Ar, FFileEntryInfo& Entry, TSharedPtr<GContext> Context, FExportState& ExportState) override;
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: process package data from an I/O dispatcher backend.
+	static UPackagePtr CreateZenPackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState,
+		FIoChunkId Chunk, const TSharedPtr<FIoStoreReader>& Source = {}, FIoOffsetAndLength Range = {},
+		TSharedPtr<const std::vector<uint8_t>> PackageBytes = {});
 
 private:
 

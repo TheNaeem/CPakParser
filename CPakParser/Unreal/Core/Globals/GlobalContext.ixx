@@ -17,6 +17,8 @@ export import :IoStoreToc;
 export import :GlobalTocData;
 import CPakParser.Map;
 import CPakParser.Versions.PackageFileVersion;
+// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: mounted on-demand state.
+import CPakParser.IOStore.OnDemand;
 
 export class GContext
 {
@@ -24,6 +26,8 @@ public:
 
 	FEncryptionKeyManager EncryptionKeyManager;
 	FGameFileManager FilesManager;
+	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: on-demand chunk backend.
+	TSharedPtr<FOnDemandIoStore> OnDemandStore;
 	FGlobalTocData GlobalToc;
 	TMap<std::string, UObjectPtr> ObjectArray;
 	FPackageFileVersion GPackageFileUEVersion{ VER_UE4_AUTOMATIC_VERSION, EUnrealEngineObjectUE5Version::AUTOMATIC_VERSION };

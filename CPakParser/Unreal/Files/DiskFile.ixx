@@ -18,5 +18,6 @@ public:
 
 	virtual std::string GetDiskPath() = 0;
 	virtual std::vector<uint8_t> ReadEntry(FFileEntryInfo& Entry) = 0;
-	virtual UPackagePtr CreatePackage(FArchive& Ar, TSharedPtr<GContext> Context, FExportState& ExportState) = 0;
+	// CPakParser passes the source entry to the package reader. No Unreal equivalent.
+	virtual UPackagePtr CreatePackage(FArchive& Ar, FFileEntryInfo& Entry, TSharedPtr<GContext> Context, FExportState& ExportState) = 0;
 };

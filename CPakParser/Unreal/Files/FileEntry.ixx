@@ -69,7 +69,8 @@ export struct FFileEntryInfo
 		if (Buf.empty())
 			return nullptr;
 
-		return std::make_shared<FBufferReader>(Buf);
+		// CPakParser transfers ownership of the loaded entry. No Unreal equivalent.
+		return std::make_shared<FBufferReader>(std::move(Buf));
 	}
 
 protected:

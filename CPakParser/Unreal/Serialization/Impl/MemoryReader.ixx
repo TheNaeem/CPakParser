@@ -38,7 +38,8 @@ public:
 	{
 	}
 
-	__forceinline void SetLimitSize(int32_t NewLimitSize)
+	// Runtime/Core/Public/Serialization/MemoryReader.h: FMemoryReader::SetLimitSize.
+	__forceinline void SetLimitSize(size_t NewLimitSize)
 	{
 		LimitSize = NewLimitSize;
 	}

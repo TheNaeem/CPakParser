@@ -8,6 +8,8 @@ import :ArchiveDeclarations;
 import :UObject;
 import <string>;
 import <vector>;
+// Runtime/Core/Public/Serialization/Archive.h: FArchive::SerializeBulkData.
+import <functional>;
 
 import CPakParser.Core.FName;
 import CPakParser.Misc.FGuid;
@@ -25,6 +27,12 @@ public:
 	virtual ~FArchive();
 
 	virtual void Serialize(void *V, int64_t Length) {}
+
+	// Runtime/Core/Public/Serialization/Archive.h: FArchive::SerializeBulkData.
+	virtual bool SerializeBulkData(uint64_t& Size, std::function<bool(uint8_t*)>& ReadPayload, int32_t ElementSize)
+	{
+		return false;
+	}
 
 	virtual FArchive &operator<<(UObjectPtr &Value)
 	{
