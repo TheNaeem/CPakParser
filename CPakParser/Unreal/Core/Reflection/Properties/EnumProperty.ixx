@@ -26,33 +26,39 @@ public:
 
 	struct Value : public IPropValue
 	{
-		int64_t BinaryValue = 0;
+		TUniquePtr<IPropValue> Number;
 		std::string EnumName;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Private/UObject/EnumProperty.cpp: FEnumProperty uses an underlying numeric property.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return
-				Type == EPropertyType::StrProperty or
-				Type == EPropertyType::NameProperty;
+			if (Type.Is<FName>() || Type.Is<std::string>())
+				return !EnumName.empty();
+
+			return Number && Number->IsAcceptableType(Type);
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::NameProperty)
+			if (!EnumName.empty())
 			{
-				*((FName*)OutBuffer) = EnumName;
+				if (Type.Is<FName>())
+				{
+					*static_cast<FName*>(OutBuffer) = EnumName;
+					return true;
+				}
+				if (Type.Is<std::string>())
+					return Type.Copy(OutBuffer, EnumName);
 			}
-			else if (Type == EPropertyType::StrProperty)
-			{
-				*((std::string*)OutBuffer) = EnumName;
-			}
+			return Number && Number->PlaceValue(Type, OutBuffer);
 		}
 	};
 
 private:
 
 	TSharedPtr<FReflectedEnum> Enum;
-	FProperty* UnderlyingProp;
+	// Runtime/CoreUObject/Private/UObject/EnumProperty.cpp: FEnumProperty uses an underlying numeric property.
+	FProperty* UnderlyingProp = nullptr;
 
 public:
 
@@ -61,44 +67,45 @@ public:
 		return UnderlyingProp;
 	}
 
+	// CPakParser mappings may omit enum metadata. No Unreal equivalent.
 	__forceinline std::vector<std::string> GetValues()
 	{
-		return Enum->Enum;
+		return Enum ? Enum->Enum : std::vector<std::string>{};
 	}
 
 	__forceinline std::string GetEnumName()
 	{
-		return Enum->EnumName;
+		return Enum ? Enum->EnumName : std::string{};
 	}
 
+	// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: enum values use their underlying integer.
 	TUniquePtr<IPropValue> Serialize(FArchive& Ar) override
 	{
+		if (!UnderlyingProp)
+			return nullptr;
+
 		auto Ret = std::make_unique<Value>();
+		Ret->Number = UnderlyingProp->Serialize(Ar);
+		if (!Ret->Number)
+			return nullptr;
+		if (!Enum)
+			return Ret;
 
-		if (Enum and UnderlyingProp)
+		auto Number = Ret->Number->TryGetValue<int64_t>();
+		if (!Number)
+			return Ret;
+
+		uint64_t EnumIndex = static_cast<uint64_t>(*Number);
+		if (!Enum->ExplicitValueIndices.empty())
 		{
-			auto EnumVal = UnderlyingProp->Serialize(Ar);
-			auto IntValOpt = EnumVal->TryGetValue<int64_t>();
-
-			if (!IntValOpt.has_value())
-				return nullptr;
-
-			const int64_t EnumValue = IntValOpt.value();
-			uint64_t EnumIndex = static_cast<uint64_t>(EnumValue);
-			if (!Enum->ExplicitValueIndices.empty())
-			{
-				auto Entry = Enum->ExplicitValueIndices.find(EnumValue);
-				if (Entry == Enum->ExplicitValueIndices.end())
-					return nullptr;
-				EnumIndex = Entry->second;
-			}
-
-			if (EnumIndex >= Enum->Enum.size())
-				return nullptr;
-
-			Ret->EnumName = Enum->Enum[EnumIndex];
+			auto Entry = Enum->ExplicitValueIndices.find(*Number);
+			if (Entry == Enum->ExplicitValueIndices.end())
+				return Ret;
+			EnumIndex = Entry->second;
 		}
+		if (EnumIndex < Enum->Enum.size())
+			Ret->EnumName = Enum->Enum[EnumIndex];
 
-		return std::move(Ret);
+		return Ret;
 	}
 };

@@ -246,7 +246,8 @@ public:
 	{
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		return SourceString;
 	}
@@ -285,7 +286,8 @@ public:
 		Ar << Arguments;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		return Text.ToString(); // TODO: return a formatted result
 	}
@@ -304,7 +306,8 @@ public:
 		Ar << Arguments;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		return Text.ToString(); // TODO: return a formatted result
 	}
@@ -323,7 +326,8 @@ public:
 		Ar << Arguments;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		return Text.ToString(); // TODO: return a formatted result
 	}
@@ -355,7 +359,8 @@ public:
 		Ar << CultureName;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		return SourceValue; // TODO: return a formatted result
 	}
@@ -400,7 +405,8 @@ public:
 		Ar << TargetCulture;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		static std::string Temp = "[CPakParser] TODO: Return a formatted datetime from FText.";
 		return Temp; // TODO: return a formatted result
@@ -437,7 +443,8 @@ public:
 		Ar << TargetCulture;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		static std::string Temp = "[CPakParser] TODO: Return a formatted datetime from FText.";
 		return Temp; // TODO: return a formatted result
@@ -468,7 +475,8 @@ public:
 		Ar << TransformTypeRef;
 	}
 
-	__forceinline std::string& GetString() override
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& GetString() override
 	{
 		return SourceText.ToString();
 	}

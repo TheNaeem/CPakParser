@@ -6,12 +6,11 @@ export module CPakParser.Reflection.NumericProperty;
 
 import CPakParser.Core;
 
-#define QUICK_NUM_CAST(type) \
-	{ \
-	type TempVal = Val; \
-	memcpy(OutBuffer, &TempVal, sizeof(type)); \
-	break; \
-	} \
+// CPakParser checks bounds when converting a decoded number. No Unreal equivalent.
+import <cmath>;
+import <limits>;
+import <type_traits>;
+import <utility>;
 
 export template <typename NumType, EPropertyType NumPropType>
 class TNumericProperty : public FProperty
@@ -24,49 +23,57 @@ public:
 
 		NumType Val = 0;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Public/UObject/UnrealType.h: FNumericProperty value access.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			if (Type == NumPropType)
-			{
-				return true;
-			}
-
-			switch (Type)
-			{
-			case EPropertyType::ByteProperty:
-			case EPropertyType::Int8Property:
-			case EPropertyType::UInt16Property:
-			case EPropertyType::Int16Property:
-			case EPropertyType::UInt32Property:
-			case EPropertyType::IntProperty:
-			case EPropertyType::Int64Property:
-			case EPropertyType::UInt64Property:
-			case EPropertyType::FloatProperty:
-			case EPropertyType::DoubleProperty:
-				return true;
-			default:
-				return false;
-			}
+			return Convert(Type, nullptr);
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == NumPropType)
-				memcpy(OutBuffer, &Val, sizeof(NumType));
+			return Convert(Type, OutBuffer);
+		}
 
-			switch (Type)
+	private:
+
+		bool Convert(const FPropertyValueType& Type, void* OutBuffer) const
+		{
+			return TryPlace<NumType>(Type, OutBuffer) ||
+				TryPlace<uint8_t>(Type, OutBuffer) || TryPlace<int8_t>(Type, OutBuffer) ||
+				TryPlace<uint16_t>(Type, OutBuffer) || TryPlace<int16_t>(Type, OutBuffer) ||
+				TryPlace<uint32_t>(Type, OutBuffer) || TryPlace<int32_t>(Type, OutBuffer) ||
+				TryPlace<uint64_t>(Type, OutBuffer) || TryPlace<int64_t>(Type, OutBuffer) ||
+				TryPlace<float>(Type, OutBuffer) || TryPlace<double>(Type, OutBuffer);
+		}
+
+		template <typename T>
+		bool TryPlace(const FPropertyValueType& Type, void* OutBuffer) const
+		{
+			if (!Type.Is<T>())
+				return false;
+
+			if constexpr (std::is_integral_v<T> && std::is_integral_v<NumType>)
 			{
-			case EPropertyType::ByteProperty: QUICK_NUM_CAST(uint8_t);
-			case EPropertyType::Int8Property: QUICK_NUM_CAST(int8_t);
-			case EPropertyType::UInt16Property: QUICK_NUM_CAST(uint16_t);
-			case EPropertyType::Int16Property: QUICK_NUM_CAST(int16_t);
-			case EPropertyType::UInt32Property: QUICK_NUM_CAST(uint32_t);
-			case EPropertyType::IntProperty: QUICK_NUM_CAST(int32_t);
-			case EPropertyType::Int64Property: QUICK_NUM_CAST(int64_t);
-			case EPropertyType::UInt64Property: QUICK_NUM_CAST(uint64_t);
-			case EPropertyType::FloatProperty: QUICK_NUM_CAST(float);
-			case EPropertyType::DoubleProperty: QUICK_NUM_CAST(double);
+				if (!std::in_range<T>(Val))
+					return false;
 			}
+			else if constexpr (std::is_integral_v<T>)
+			{
+				const auto Truncated = std::trunc(static_cast<double>(Val));
+				const auto UpperBound = std::ldexp(1., std::numeric_limits<T>::digits);
+				const auto LowerBound = std::is_signed_v<T> ? -UpperBound : 0.;
+				if (!(Truncated >= LowerBound && Truncated < UpperBound))
+					return false;
+			}
+			else if constexpr (std::is_floating_point_v<NumType> && sizeof(T) < sizeof(NumType))
+			{
+				if (std::isfinite(Val) && std::abs(Val) > std::numeric_limits<T>::max())
+					return false;
+			}
+
+			if (OutBuffer)
+				*static_cast<T*>(OutBuffer) = static_cast<T>(Val);
+			return true;
 		}
 	};
 
@@ -89,12 +96,5 @@ export typedef TNumericProperty<uint16_t, EPropertyType::UInt16Property> FUInt16
 export typedef TNumericProperty<uint32_t, EPropertyType::UInt32Property> FUInt32Property;
 export typedef TNumericProperty<uint64_t, EPropertyType::UInt64Property> FUInt64Property;
 
-export class FByteProperty : public TNumericProperty<uint8_t, EPropertyType::ByteProperty>
-{
-public:
-
-	TUniquePtr<IPropValue> Serialize(FArchive& Ar) override
-	{
-		return std::move(TNumericProperty::Serialize(Ar)); // TODO: enum crap
-	}
-};
+// Runtime/CoreUObject/Private/UObject/PropertyByte.cpp: a byte without enum metadata uses numeric serialization.
+export typedef TNumericProperty<uint8_t, EPropertyType::ByteProperty> FByteProperty;

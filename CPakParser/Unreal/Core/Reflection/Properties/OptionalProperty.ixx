@@ -19,6 +19,37 @@ public:
 		return ElementType.get();
 	}
 
+	// CPakParser exposes an unset value as an empty std::optional. No Unreal equivalent.
+	struct Value : public IPropValue
+	{
+		TUniquePtr<IPropValue> Element;
+
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
+		{
+			return Type.Kind == EPropertyType::OptionalProperty && Type.Insert;
+		}
+
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
+		{
+			return IsAcceptableType(Type) && (!Element || Type.Insert(OutBuffer, *Element, nullptr));
+		}
+	};
+
+	// Runtime/CoreUObject/Private/UObject/PropertyOptional.cpp: FOptionalProperty::SerializeItem.
+	TUniquePtr<IPropValue> Serialize(FArchive& Ar) override
+	{
+		auto Ret = std::make_unique<Value>();
+		bool bIsSet = false;
+		Ar << bIsSet;
+		if (bIsSet)
+		{
+			Ret->Element = ElementType->Serialize(Ar);
+			if (!Ret->Element)
+				return nullptr;
+		}
+		return Ret;
+	}
+
 private:
 
 	TUniquePtr<FProperty> ElementType;

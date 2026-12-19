@@ -17,21 +17,18 @@ public:
 
 		FName Name;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/Core/Public/UObject/NameTypes.h: FName::ToString.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::NameProperty or Type == EPropertyType::StrProperty;
+			return Type.Is<FName>() || Type.Is<std::string>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::NameProperty)
-			{
-				*((FName*)OutBuffer) = Name;
-			}
-			else if (Type == EPropertyType::StrProperty)
-			{
-				((std::string*)OutBuffer)->assign(Name.GetString());
-			}
+			if (Type.Is<std::string>())
+				return Type.Copy(OutBuffer, Name.ToString());
+
+			return Type.Copy(OutBuffer, Name);
 		}
 	};
 

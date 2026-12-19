@@ -5,8 +5,11 @@ module;
 export module CPakParser.Reflection.SetProperty;
 
 import CPakParser.Core;
+// CPakParser stores decoded container entries and reports invalid counts. No Unreal equivalent.
+import <stdexcept>;
+import <vector>;
 
-export class FSetProperty : public FProperty // TODO ASAP: set properties support
+export class FSetProperty : public FProperty
 {
 public:
 
@@ -22,38 +25,50 @@ public:
 	{
 	public:
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		std::vector<TUniquePtr<IPropValue>> Set;
+
+		// CPakParser converts decoded set elements to the requested C++ container. No Unreal equivalent.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::SetProperty; // TODO: struct stuff
+			return Type.Kind == EPropertyType::SetProperty && Type.Insert;
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			
+			if (!IsAcceptableType(Type))
+				return false;
+
+			for (const auto& Element : Set)
+			{
+				if (!Element || !Type.Insert(OutBuffer, *Element, nullptr))
+					return false;
+			}
+			return true;
 		}
 	};
 
+	// Runtime/CoreUObject/Private/UObject/PropertySet.cpp: FSetProperty::SerializeItem.
 	TUniquePtr<IPropValue> Serialize(FArchive& Ar) override
 	{
 		auto Ret = std::make_unique<Value>();
+		int32_t NumToRemove = 0;
+		Ar << NumToRemove;
+		if (NumToRemove < 0)
+			throw std::runtime_error("Invalid property set removal count");
 
-		int32_t NumElementsToRemove = 0;
-		Ar << NumElementsToRemove;
+		for (; NumToRemove > 0; --NumToRemove)
+			ElementType->Serialize(Ar);
 
-		for (; NumElementsToRemove; --NumElementsToRemove)
-		{
-			ElementType->Serialize(Ar); 
-		}
+		int32_t NumEntries = 0;
+		Ar << NumEntries;
+		if (NumEntries < 0)
+			throw std::runtime_error("Invalid property set entry count");
 
-		int32_t Num = 0;
-		Ar << Num;
+		Ret->Set.resize(NumEntries);
+		for (auto& Element : Ret->Set)
+			Element = ElementType->Serialize(Ar);
 
-		for (; Num; --Num)
-		{
-			ElementType->Serialize(Ar); // TODO: store this
-		}
-
-		return std::move(Ret);
+		return Ret;
 	}
 
 	__forceinline FProperty* GetElementType()

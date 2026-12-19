@@ -1,22 +1,14 @@
 export module CPakParser.Reflection.PropertyValue;
 
 export import <optional>;
-import <string>;
+// CPakParser uses C++ type information to check output storage. No Unreal equivalent.
+import <memory>;
+import <type_traits>;
+import <typeinfo>;
+import <utility>;
 import <vector>;
 
 import CPakParser.Core.TObjectPtr;
-
-template <class, template <class> class>
-struct is_t : public std::false_type {};
-
-template <class T, template <class> class U>
-struct is_t<U<T>, U> : public std::true_type {};
-
-template <typename T>
-struct is_vector : std::false_type {};
-
-template <typename T, typename Alloc>
-struct is_vector<std::vector<T, Alloc>> : std::true_type {};
 
 export enum class EPropertyType : uint8_t
 {
@@ -53,68 +45,148 @@ export enum class EPropertyType : uint8_t
 	Unknown = 0xFF
 };
 
-export template <typename T>
-constexpr EPropertyType GetPropertyType()
+// CPakParser describes the requested C++ type independently of the wire type. No Unreal equivalent.
+export class IPropValue;
+
+export struct FPropertyValueType
 {
-	if constexpr (std::is_same<T, uint8_t>()) return  EPropertyType::ByteProperty;
-	if constexpr (std::is_same<T, bool>()) return  EPropertyType::BoolProperty;
-	if constexpr (std::is_same<T, float>()) return  EPropertyType::FloatProperty;
-	if constexpr (is_t<T, TObjectPtr>::value) return  EPropertyType::ObjectProperty;
-	if constexpr (std::is_same<T, class FName>()) return  EPropertyType::NameProperty;
-	if constexpr (std::is_same<T, class FScriptDelegate>()) return  EPropertyType::DelegateProperty;
-	if constexpr (std::is_same<T, class FSoftObjectPath>()) return  EPropertyType::SoftObjectProperty;
-	if constexpr (std::is_same<T, double>()) return  EPropertyType::DoubleProperty;
-	if constexpr (std::is_same<T, std::string>()) return  EPropertyType::StrProperty;
-	if constexpr (std::is_same<T, class FText>()) return  EPropertyType::TextProperty;
-	if constexpr (std::is_same<T, class FMulticastScriptDelegate>()) return  EPropertyType::MulticastDelegateProperty;
-	if constexpr (std::is_same<T, uint64_t>()) return  EPropertyType::UInt64Property;
-	if constexpr (std::is_same<T, uint32_t>()) return  EPropertyType::UInt32Property;
-	if constexpr (std::is_same<T, uint16_t>()) return  EPropertyType::UInt16Property;
-	if constexpr (std::is_same<T, int64_t>()) return  EPropertyType::Int64Property;
-	if constexpr (std::is_same<T, int16_t>()) return  EPropertyType::Int16Property;
-	if constexpr (std::is_same<T, int8_t>()) return  EPropertyType::Int8Property;
+	const std::type_info& CppType;
+	EPropertyType Kind = EPropertyType::Unknown;
+	bool (*Insert)(void*, const IPropValue&, const IPropValue*) = nullptr;
+	bool (*PlaceObject)(void*, const void*) = nullptr;
 
-	if constexpr (is_vector<T>::value) return EPropertyType::ArrayProperty;
+	template <typename T>
+	bool Is() const
+	{
+		return CppType == typeid(T);
+	}
 
-	if constexpr (std::is_class<T>::value) return EPropertyType::StructProperty;
+	template <typename T>
+	bool Copy(void* OutBuffer, const T& Value) const
+	{
+		if (!Is<T>())
+			return false;
 
-	return EPropertyType::Unknown;
-}
+		*static_cast<T*>(OutBuffer) = Value;
+		return true;
+	}
+
+	template <typename T>
+	static const FPropertyValueType& Get();
+};
 
 export class IPropValue
 {
-protected:
-
-	int ValueTypeSize = 0;
-
 public:
 
-	// CPakParser destroys decoded native values through this interface. No Unreal equivalent.
 	virtual ~IPropValue() = default;
-
-	virtual bool IsAcceptableType(EPropertyType Type) = 0;
-	virtual void PlaceValue(EPropertyType Type, void* OutBuffer) = 0;
+	virtual bool IsAcceptableType(const FPropertyValueType& Type) const = 0;
+	virtual bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const = 0;
 
 	template <typename T>
-	std::optional<T> TryGetValue()
+	std::optional<T> TryGetValue() const
 	{
-		constexpr auto RuntimeType = GetPropertyType<T>();
-
-		if (!IsAcceptableType(RuntimeType))
+		static_assert(!std::is_const_v<T> && !std::is_volatile_v<T>);
+		const auto& Type = FPropertyValueType::Get<T>();
+		if (!IsAcceptableType(Type))
 			return std::nullopt;
 
-		ValueTypeSize = sizeof(T);
-		T Val;
+		std::optional<T> Value(std::in_place);
+		if (!PlaceValue(Type, std::addressof(*Value)))
+			return std::nullopt;
 
-		if constexpr (RuntimeType == EPropertyType::ArrayProperty)
-		{
-			using ElementType = typename T::value_type;
-			ValueTypeSize = sizeof(ElementType);
-
-			PlaceValue(GetPropertyType<ElementType>(), &Val);
-		}
-		else PlaceValue(RuntimeType, &Val);
-
-		return std::optional<T>(Val);
+		return Value;
 	}
 };
+
+// CPakParser constructs typed container elements before inserting them. No Unreal equivalent.
+template <typename T>
+inline constexpr EPropertyType PropertyValueContainer = EPropertyType::Unknown;
+
+template <typename T, typename Alloc>
+inline constexpr EPropertyType PropertyValueContainer<std::vector<T, Alloc>> = EPropertyType::ArrayProperty;
+
+template <typename T>
+inline constexpr EPropertyType PropertyValueContainer<std::optional<T>> = EPropertyType::OptionalProperty;
+
+template <typename T>
+	requires requires(T Container, typename T::key_type Key, typename T::mapped_type Value)
+	{
+		Container.insert_or_assign(std::move(Key), std::move(Value));
+	}
+inline constexpr EPropertyType PropertyValueContainer<T> = EPropertyType::MapProperty;
+
+template <typename T>
+	requires (!requires { typename T::mapped_type; }) &&
+		requires(T Container, typename T::key_type Key) { Container.insert(std::move(Key)); }
+inline constexpr EPropertyType PropertyValueContainer<T> = EPropertyType::SetProperty;
+
+template <typename T>
+bool InsertPropertyValue(void* OutBuffer, const IPropValue& First, const IPropValue* Second)
+{
+	auto& Out = *static_cast<T*>(OutBuffer);
+	if constexpr (PropertyValueContainer<T> == EPropertyType::MapProperty)
+	{
+		auto Key = First.TryGetValue<typename T::key_type>();
+		auto Value = Second->TryGetValue<typename T::mapped_type>();
+		if (!Key || !Value)
+			return false;
+
+		Out.insert_or_assign(std::move(*Key), std::move(*Value));
+	}
+	else
+	{
+		auto Value = First.TryGetValue<typename T::value_type>();
+		if (!Value)
+			return false;
+
+		if constexpr (PropertyValueContainer<T> == EPropertyType::ArrayProperty)
+			Out.push_back(std::move(*Value));
+		else if constexpr (PropertyValueContainer<T> == EPropertyType::SetProperty)
+			Out.insert(std::move(*Value));
+		else
+			Out.emplace(std::move(*Value));
+	}
+	return true;
+}
+
+// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: type-checked object pointer casts.
+template <typename T>
+struct TPropertyObjectPtr {};
+
+template <typename T>
+struct TPropertyObjectPtr<TObjectPtr<T>>
+{
+	using ObjectType = T;
+};
+
+template <typename T>
+const FPropertyValueType& FPropertyValueType::Get()
+{
+	static const FPropertyValueType Type = []
+	{
+		if constexpr (PropertyValueContainer<T> != EPropertyType::Unknown)
+			return FPropertyValueType{ typeid(T), PropertyValueContainer<T>, InsertPropertyValue<T> };
+		else if constexpr (requires { typename TPropertyObjectPtr<T>::ObjectType::PropertyObjectBase; })
+		{
+			using Base = typename TPropertyObjectPtr<T>::ObjectType::PropertyObjectBase;
+			return FPropertyValueType{ typeid(T), EPropertyType::ObjectProperty, nullptr,
+				[](void* OutBuffer, const void* Source)
+				{
+					const auto& Object = *static_cast<const TObjectPtr<Base>*>(Source);
+					auto Value = static_cast<T>(Object);
+					if (Object && !Value)
+						return false;
+
+					if (OutBuffer)
+						*static_cast<T*>(OutBuffer) = std::move(Value);
+					return true;
+				} };
+		}
+		else
+		{
+			return FPropertyValueType{ typeid(T) };
+		}
+	}();
+	return Type;
+}

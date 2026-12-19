@@ -17,6 +17,9 @@ public:
 
 	void Next()
 	{
+		// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: schema iteration ends at the last property.
+		if (!Link)
+			return;
 		if (ArrayIndex + 1 == Link->GetArrayDim())
 		{
 			Link = Link->GetNext();

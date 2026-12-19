@@ -5,8 +5,12 @@ module;
 export module CPakParser.Reflection.MapProperty;
 
 import CPakParser.Core;
+// CPakParser stores decoded container entries and reports invalid counts. No Unreal equivalent.
+import <stdexcept>;
+import <vector>;
+import <utility>;
 
-export class FMapProperty : public FProperty // TODO ASAP:
+export class FMapProperty : public FProperty
 {
 public:
 
@@ -23,39 +27,53 @@ public:
 	{
 	public:
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		std::vector<std::pair<TUniquePtr<IPropValue>, TUniquePtr<IPropValue>>> Entries;
+
+		// CPakParser converts decoded map entries to the requested C++ container. No Unreal equivalent.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::MapProperty; // TODO: struct stuff
+			return Type.Kind == EPropertyType::MapProperty && Type.Insert;
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
+			if (!IsAcceptableType(Type))
+				return false;
 
+			for (const auto& [Key, Value] : Entries)
+			{
+				if (!Key || !Value || !Type.Insert(OutBuffer, *Key, Value.get()))
+					return false;
+			}
+			return true;
 		}
 	};
 
+	// Runtime/CoreUObject/Private/UObject/PropertyMap.cpp: FMapProperty::SerializeItem.
 	TUniquePtr<IPropValue> Serialize(FArchive& Ar) override
 	{
 		auto Ret = std::make_unique<Value>();
+		int32_t NumToRemove = 0;
+		Ar << NumToRemove;
+		if (NumToRemove < 0)
+			throw std::runtime_error("Invalid property map removal count");
 
-		int32_t NumKeysToRemove = 0;
-		Ar << NumKeysToRemove;
-
-		for (; NumKeysToRemove; --NumKeysToRemove)
-		{
+		for (; NumToRemove > 0; --NumToRemove)
 			KeyType->Serialize(Ar);
-		}
 
 		int32_t NumEntries = 0;
 		Ar << NumEntries;
+		if (NumEntries < 0)
+			throw std::runtime_error("Invalid property map entry count");
 
-		for (; NumEntries; --NumEntries)
+		Ret->Entries.resize(NumEntries);
+		for (auto& [Key, Value] : Ret->Entries)
 		{
-			KeyType->Serialize(Ar);
-			ValueType->Serialize(Ar); // TODO: store these
+			Key = KeyType->Serialize(Ar);
+			Value = ValueType->Serialize(Ar);
 		}
 
-		return std::move(Ret);
+		return Ret;
 	}
 
 	__forceinline FProperty* GetKeyProp()

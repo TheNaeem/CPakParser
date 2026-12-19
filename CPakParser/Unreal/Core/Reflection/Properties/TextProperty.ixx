@@ -17,14 +17,18 @@ public:
 
 		FText Text;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return false; // TODO: struct stuff
+			return Type.Is<FText>() || Type.Is<std::string>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			// TODO:
+			if (Type.Is<std::string>())
+				return Type.Copy(OutBuffer, Text.ToString());
+
+			return Type.Copy(OutBuffer, Text);
 		}
 	};
 

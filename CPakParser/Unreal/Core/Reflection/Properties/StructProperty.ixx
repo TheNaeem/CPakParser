@@ -18,14 +18,15 @@ public:
 
 		UObjectPtr StructObject;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: type-checked object pointer casts.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return false; // TODO: struct stuff
+			return Type.PlaceObject && Type.PlaceObject(nullptr, &StructObject);
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			// TODO:
+			return Type.PlaceObject && Type.PlaceObject(OutBuffer, &StructObject);
 		}
 	};
 
@@ -36,14 +37,15 @@ public:
 
 		StructType Value;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Private/UObject/Class.cpp: UScriptStruct::CopyScriptStruct.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return false; // TODO: struct stuff
+			return Type.Is<StructType>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			// TODO:
+			return Type.Copy(OutBuffer, Value);
 		}
 	};
 

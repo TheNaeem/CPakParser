@@ -14,14 +14,15 @@ public:
 	{
 		bool Val = false;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Public/UObject/UnrealType.h: FBoolProperty::GetPropertyValue.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::BoolProperty;
+			return Type.Is<bool>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			memcpy(OutBuffer, &Val, sizeof(Val));
+			return Type.Copy(OutBuffer, Val);
 		}
 	};
 

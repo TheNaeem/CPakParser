@@ -17,21 +17,18 @@ public:
 
 		FSoftObjectPath Path;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Private/UObject/SoftObjectPath.cpp: FSoftObjectPath::ToString.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::SoftObjectProperty or Type == EPropertyType::ObjectProperty;
+			return Type.Is<FSoftObjectPath>() || Type.Is<std::string>();
 		}
 
-		void PlaceValue(EPropertyType Type, void* OutBuffer)
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::SoftObjectProperty)
-			{
-				*((FSoftObjectPath*)OutBuffer) = Path;
-			}
-			else if (Type == EPropertyType::ObjectProperty)
-			{
-				//TODO: 
-			}
+			if (Type.Is<std::string>())
+				return Type.Copy(OutBuffer, Path.ToString());
+
+			return Type.Copy(OutBuffer, Path);
 		}
 	};
 

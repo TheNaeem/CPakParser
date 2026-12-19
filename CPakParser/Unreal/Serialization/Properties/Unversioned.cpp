@@ -1,5 +1,6 @@
 #include "Core/Defines.h"
 #include <bitset>
+#include <stdexcept>
 #include <vector>
 
 import CPakParser.Serialization.Unversioned;
@@ -205,6 +206,9 @@ void FUnversionedSerializer::SerializeUnversionedProperties(UStructPtr Struct, F
 			continue;
 
 		auto Prop = *It;
+		// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: serialized values require a schema entry.
+		if (!Prop)
+			throw std::runtime_error("Unversioned property index exceeds the mapped schema for " + Struct->GetName());
 
 #if EXTENSIVE_LOGGING
 		Log("Serializing property %s %d", Prop->Name.c_str(), (int)Prop->Type);

@@ -69,10 +69,14 @@ public:
 	__forceinline FTopLevelAssetPath GetAssetPath() { return AssetPath; }
 	__forceinline std::string GetSubPath() { return SubPathString; }
 
-	__forceinline void operator=(FSoftObjectPath& Other)
+	// Runtime/CoreUObject/Private/UObject/SoftObjectPath.cpp: FSoftObjectPath::ToString.
+	std::string ToString() const
 	{
-		AssetPath = Other.AssetPath;
-		SubPathString = Other.SubPathString;
+		auto Path = AssetPath.ToString();
+		if (!SubPathString.empty())
+			Path += ':' + SubPathString;
+
+		return Path;
 	}
 
 	void Reset()

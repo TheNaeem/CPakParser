@@ -13,7 +13,8 @@ import <vector>;
 export struct FInstancedStruct
 {
 	UStructPtr ScriptStruct;
-	std::unique_ptr<IPropValue> Value;
+	// Runtime/CoreUObject/Private/StructUtils/InstancedStruct.cpp: copying an instanced struct retains its payload.
+	std::shared_ptr<const IPropValue> Value;
 
 	void SerializePayload(FArchive& Ar)
 	{

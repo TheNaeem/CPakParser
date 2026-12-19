@@ -24,6 +24,8 @@ export class UObject : public std::enable_shared_from_this<UObject>
 public:
 
 	UObject() = default;
+	// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: base type for object pointer conversions.
+	using PropertyObjectBase = UObject;
 
 	friend class UZenPackage;
 	friend struct FUnversionedSerializer;
@@ -149,7 +151,7 @@ public:
 	virtual void Serialize(FArchive& Ar);
 
 	// CPakParser exposes parsed properties to native readers. No Unreal equivalent.
-	IPropValue* FindSerializedProperty(const std::string& PropertyName)
+	IPropValue* FindSerializedProperty(const std::string& PropertyName) const
 	{
 		for (auto& Property : PropertyValues)
 		{
@@ -159,22 +161,33 @@ public:
 		return nullptr;
 	}
 
+	// CPakParser retrieves decoded export values by name. No Unreal equivalent.
 	template <typename T>
-	std::optional<T> TryGetProperty(std::string PropertyName)
+	std::optional<T> TryGetProperty(const std::string& PropertyName) const
 	{
-		for (auto& Prop : PropertyValues)
-		{
-			if (Prop.first == PropertyName) 
-				return Prop.second.get()->TryGetValue<T>();
-		}
+		if (const auto* Property = FindSerializedProperty(PropertyName))
+			return Property->TryGetValue<T>();
 
 		return std::nullopt;
 	}
 
 	template <typename T>
-	inline T GetProperty(std::string PropertyName)
+	inline T GetProperty(const std::string& PropertyName) const
 	{
 		return TryGetProperty<T>(PropertyName).value();
+	}
+
+	std::optional<const IPropValue*> TryGetProperty(const std::string& PropertyName) const
+	{
+		if (const auto* Property = FindSerializedProperty(PropertyName))
+			return std::make_optional(Property);
+
+		return std::nullopt;
+	}
+
+	inline const IPropValue* GetProperty(const std::string& PropertyName) const
+	{
+		return TryGetProperty(PropertyName).value_or(nullptr);
 	}
 };
 

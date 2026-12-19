@@ -15,7 +15,8 @@ public:
 		return Ar << Delegate.Object << Delegate.FunctionName;
 	}
 
-	__forceinline std::string GetFunctionName()
+	// Runtime/Core/Public/UObject/ScriptDelegates.h: TScriptDelegate::GetFunctionName.
+	__forceinline std::string GetFunctionName() const
 	{
 		return FunctionName.ToString();
 	}

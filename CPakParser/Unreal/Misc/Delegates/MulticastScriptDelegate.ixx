@@ -6,7 +6,10 @@ import <vector>;
 
 export class FMulticastScriptDelegate
 {
-	__forceinline std::vector<FScriptDelegate> GetInvocationList()
+public:
+
+	// Runtime/Core/Public/UObject/ScriptDelegates.h: TMulticastScriptDelegate::GetInvocationList.
+	__forceinline const std::vector<FScriptDelegate>& GetInvocationList() const
 	{
 		return InvocationList;
 	}

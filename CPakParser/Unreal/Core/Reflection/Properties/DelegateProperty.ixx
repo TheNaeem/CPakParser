@@ -13,21 +13,18 @@ export struct FDelegateProperty : public FProperty
 	{
 		FScriptDelegate Delegate;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/Core/Public/UObject/ScriptDelegates.h: TScriptDelegate::GetFunctionName.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::DelegateProperty;
+			return Type.Is<FScriptDelegate>() || Type.Is<std::string>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::DelegateProperty)
-			{
-				memcpy(OutBuffer, &Delegate, sizeof(Delegate));
-			}
-			else if (Type == EPropertyType::StrProperty)
-			{
-				*((std::string*)OutBuffer) = Delegate.GetFunctionName();
-			}
+			if (Type.Is<std::string>())
+				return Type.Copy(OutBuffer, Delegate.GetFunctionName());
+
+			return Type.Copy(OutBuffer, Delegate);
 		}
 	};
 
@@ -46,17 +43,15 @@ export struct FMulticastDelegateProperty : public FProperty
 	{
 		FMulticastScriptDelegate Delegate;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/Core/Public/UObject/ScriptDelegates.h: TMulticastScriptDelegate.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::MulticastDelegateProperty;
+			return Type.Is<FMulticastScriptDelegate>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::MulticastDelegateProperty)
-			{
-				*((FMulticastScriptDelegate*)OutBuffer) = Delegate;
-			}
+			return Type.Copy(OutBuffer, Delegate);
 		}
 	};
 

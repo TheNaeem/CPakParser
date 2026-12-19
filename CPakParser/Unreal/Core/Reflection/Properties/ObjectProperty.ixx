@@ -16,15 +16,15 @@ public:
 
 		UObjectPtr Object;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: type-checked object pointer casts.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::ObjectProperty;
+			return Type.PlaceObject && Type.PlaceObject(nullptr, &Object);
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::ObjectProperty)
-				*((UObjectPtr*)OutBuffer) = Object;
+			return Type.PlaceObject && Type.PlaceObject(OutBuffer, &Object);
 		}
 	};
 

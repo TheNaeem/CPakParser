@@ -17,15 +17,15 @@ public:
 
 		std::string Str;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// Runtime/CoreUObject/Public/UObject/UnrealType.h: FStrProperty.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::StrProperty; // TODO: struct stuff
+			return Type.Is<std::string>();
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			if (Type == EPropertyType::StrProperty)
-				*(std::string*)OutBuffer = Str;
+			return Type.Copy(OutBuffer, Str);
 		}
 	};
 

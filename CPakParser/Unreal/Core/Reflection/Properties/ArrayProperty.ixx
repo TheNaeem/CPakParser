@@ -6,6 +6,8 @@ export module CPakParser.Reflection.ArrayProperty;
 
 export import CPakParser.Core;
 import <vector>;
+// CPakParser reports invalid array counts with exceptions. No Unreal equivalent.
+import <stdexcept>;
 
 export class FArrayProperty : public FProperty
 {
@@ -19,25 +21,23 @@ public:
 
 		std::vector<TUniquePtr<class IPropValue>> Array;
 
-		__forceinline bool IsAcceptableType(EPropertyType Type) override
+		// CPakParser converts decoded array elements to the requested C++ container. No Unreal equivalent.
+		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
-			return Type == EPropertyType::ArrayProperty;
+			return Type.Kind == EPropertyType::ArrayProperty && Type.Insert;
 		}
 
-		__forceinline void PlaceValue(EPropertyType Type, void* OutBuffer) override
+		bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const override
 		{
-			auto& ArrBytes = *(std::vector<uint8_t>*)OutBuffer;
-			ArrBytes.resize(ValueTypeSize * Array.size());
+			if (!IsAcceptableType(Type))
+				return false;
 
-			for (size_t i = 0; i < Array.size(); i++)
+			for (const auto& Element : Array)
 			{
-				auto& Prop = Array[i];
-
-				if (!Prop->IsAcceptableType(Type))
-					continue;
-
-				Prop->PlaceValue(Type, ArrBytes.data() + (i * ValueTypeSize));
+				if (!Element || !Type.Insert(OutBuffer, *Element, nullptr))
+					return false;
 			}
+			return true;
 		}
 	};
 
@@ -47,13 +47,16 @@ public:
 
 		if (Ar.UseUnversionedPropertySerialization())
 		{
-			int32_t ArrayCount;
+			// Runtime/CoreUObject/Private/UObject/PropertyArray.cpp: FArrayProperty::SerializeItem.
+			int32_t ArrayCount = 0;
 			Ar << ArrayCount;
+			if (ArrayCount < 0)
+				throw std::runtime_error("Invalid property array count");
 
 			Ret->Array.resize(ArrayCount);
 
-			for (size_t i = 0; i < ArrayCount; i++)
-				Ret->Array[i] = ElementType->Serialize(Ar);
+			for (auto& Element : Ret->Array)
+				Element = ElementType->Serialize(Ar);
 
 			return std::move(Ret);
 		}

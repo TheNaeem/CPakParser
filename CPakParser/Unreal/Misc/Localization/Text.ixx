@@ -102,7 +102,9 @@ export class ITextData
 {
 public:
 
-	virtual std::string& GetString() = 0;
+	// Runtime/Core/Public/Internationalization/Text.h: FText histories expose their display string.
+	virtual ~ITextData() = default;
+	virtual const std::string& GetString() = 0;
 	virtual void Serialize(class FArchive& Ar) = 0;
 };
 
@@ -122,16 +124,18 @@ public:
 		return Flags;
 	}
 
-	__forceinline std::string& ToString()
+	// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
+	__forceinline const std::string& ToString() const
 	{
-		return Data->GetString();
+		return Data ? Data->GetString() : CultureInvariantString;
 	}
 
 	friend FArchive& operator<<(FArchive& Ar, FText& Value);
 
 private:
 
-	int32_t Flags;
+	// Runtime/Core/Public/Internationalization/Text.h: FText copies share their text history.
+	int32_t Flags = 0;
 	std::string CultureInvariantString;
-	TUniquePtr<ITextData> Data;
+	TSharedPtr<ITextData> Data;
 };

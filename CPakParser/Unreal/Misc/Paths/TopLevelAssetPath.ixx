@@ -68,7 +68,8 @@ public:
 		return Ar;
 	}
 
-	std::string ToString()
+	// Runtime/CoreUObject/Private/UObject/TopLevelAssetPath.cpp: FTopLevelAssetPath::ToString.
+	std::string ToString() const
 	{
 		auto PackageNameStr = GetPackageName();
 		auto AssetNameStr = GetAssetName();
