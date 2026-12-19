@@ -208,8 +208,19 @@ bool FIoStoreReader::Initialize(const FAESKey& Key, bool bAllowMissingHeader)
 	auto& IndexBytes = TocResource.DirectoryIndexBuffer;
 	if (!IndexBytes.empty())
 	{
-		auto IV = Header.EncryptionMethod == EIoEncryptionMethod::AES_CTR ? &TocResource.EncryptionIVs.back() : nullptr;
-		if (Header.IsEncrypted() && !Key.DecryptData(IndexBytes.data(), IndexBytes.size(), Header.EncryptionMethod, IV))
+		// Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::DecryptSections
+		const FIoEncryptionIV* IV = nullptr;
+		uint64_t StartOffset = 0;
+		if (TocResource.TocRuntimeIV)
+		{
+			IV = &*TocResource.TocRuntimeIV;
+			StartOffset = Header.ChunkIdsSize;
+		}
+		else if (Header.EncryptionMethod == EIoEncryptionMethod::AES_CTR)
+		{
+			IV = &TocResource.EncryptionIVs.back();
+		}
+		if (Header.IsEncrypted() && !Key.DecryptData(IndexBytes.data(), IndexBytes.size(), Header.EncryptionMethod, IV, StartOffset))
 			return false;
 		FMemoryReader Ar(IndexBytes);
 		if (!DirectoryIndex.Read(Ar) || !ValidateDirectoryIndex(DirectoryIndex, Header.TocEntryCount))

@@ -76,6 +76,19 @@ TSharedPtr<FIoStoreReader> Dataminer::MountToc(std::string InTocPath)
 		return nullptr;
 	}
 
+	// Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::DecryptSections
+	if (!Resource->EncryptedChunkIds.empty())
+	{
+		auto ChunkIdBytes = std::move(Resource->EncryptedChunkIds);
+		if (!Key.DecryptData(ChunkIdBytes.data(), ChunkIdBytes.size(), Resource->Header.EncryptionMethod, &*Resource->TocRuntimeIV))
+		{
+			LogError("Could not decrypt IoStore TOC chunk IDs: %s", InTocPath.c_str());
+			return nullptr;
+		}
+		Resource->ChunkIds.resize(Resource->Header.TocEntryCount);
+		memcpyfst(Resource->ChunkIds.data(), ChunkIdBytes.data(), Resource->ChunkIds.size() * sizeof(FIoChunkId));
+	}
+
 	auto Toc = std::make_shared<FIoStoreToc>(Resource);
 	Toc->SetKey(Key);
 	auto Reader = std::make_shared<FIoStoreReader>(Toc);

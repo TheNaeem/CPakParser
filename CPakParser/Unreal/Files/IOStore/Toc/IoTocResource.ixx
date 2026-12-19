@@ -10,6 +10,7 @@ import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.Misc.FGuid;
 import CPakParser.IOStore.TocCompressedBlock;
 import CPakParser.Encryption.AES;
+import <optional>; // FIoStoreTocResourceView::TocSectionIVs in Core/Internal/IO/IoStore.h
 import <string>;
 import <vector>;
 
@@ -60,8 +61,11 @@ export struct FIoStoreTocHeader
 	uint32_t TocChunksWithoutPerfectHashCount = 0;
 	uint32_t TocSourceHashCount = 0;
 	uint32_t EncryptionIVCount = 0;
-	uint32_t Reserved8 = 0;
-	uint64_t Reserved9[4] = { 0 };
+	// Core/Internal/IO/IoStore.h: FIoStoreTocHeader
+	uint32_t ChunkIdsSize = 0;
+	uint32_t ChunkMetaDataSize = 0;
+	uint32_t SourceHashesSize = 0;
+	uint64_t Reserved9[3] = { 0 };
 
 	bool CheckMagic() const
 	{
@@ -86,6 +90,9 @@ export struct FIoStoreTocResource
 	std::vector<int32_t> ChunkIndicesWithoutPerfectHash;
 	std::vector<FIoStoreTocCompressedBlockEntry> CompressionBlocks;
 	std::vector<FIoEncryptionIV> EncryptionIVs;
+	// Core/Internal/IO/IoStore.h: FIoStoreTocResourceView
+	std::optional<FIoEncryptionIV> TocRuntimeIV;
+	std::vector<uint8_t> EncryptedChunkIds;
 	std::vector<std::string> CompressionMethods;
 	std::vector<uint8_t> DirectoryIndexBuffer;
 
