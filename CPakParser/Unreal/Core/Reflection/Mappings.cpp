@@ -9,6 +9,8 @@ module CPakParser.Core;
 import CPakParser.Map;
 import CPakParser.Reflection.PropertyTypes;
 import CPakParser.Compression.Oodle;
+// Usmap compression is external to Unreal Engine.
+import CPakParser.Compression.ZStandard;
 import CPakParser.Serialization.MemoryReader;
 import CPakParser.Serialization.FileReader;
 import CPakParser.Logging;
@@ -331,15 +333,29 @@ bool Mappings::RegisterTypesFromUsmap(std::string Path, TMap<std::string, UObjec
 		FileAr.Serialize(UsmapBuf.get(), DecompressedSize);
 		break;
 	}
+	// No Unreal equivalent. See CUE4Parse/MappingsProvider/Usmap/UsmapParser.cs.
 	case EUsmapCompressionMethod::Oodle:
+	case EUsmapCompressionMethod::ZStandard:
 	{
 		auto CompressedBuf = std::make_unique<uint8_t[]>(CompressedSize);
 		FileAr.Serialize(CompressedBuf.get(), CompressedSize);
+		if (!FileAr.IsValid())
+		{
+			LogError("Could not read the compressed usmap data. Returning.");
+			return false;
+		}
 
-		Oodle::Decompress(CompressedBuf.get(), CompressedSize, UsmapBuf.get(), DecompressedSize);
+		const bool bDecompressed = CompressionMethod == EUsmapCompressionMethod::Oodle
+			? Oodle::Decompress(CompressedBuf.get(), CompressedSize, UsmapBuf.get(), DecompressedSize)
+			: ZStandard::Decompress(CompressedBuf.get(), CompressedSize, UsmapBuf.get(), DecompressedSize);
+		if (!bDecompressed)
+		{
+			LogError("Could not decompress the usmap data. Returning.");
+			return false;
+		}
 		break;
 	}
-	// TODO: brotli and zstandard
+	// TODO: Brotli
 	default:
 	{
 		LogError("Invalid usmap compression method.");

@@ -26,6 +26,10 @@
     <ClInclude Include="Dataminer\VersionConstants.h" />
   </ItemGroup>
   <ItemGroup>
+    <!-- CPakParser Zstandard build entries. No Unreal equivalent. -->
+    <ClCompile Include="..\Dependencies\zstddeclib.c" />
+    <ClCompile Include="Unreal\Misc\Compression\ZStandard.cpp" />
+    <ClCompile Include="Unreal\Misc\Compression\ZStandard.ixx" />
     <ClCompile Include="Dataminer\DataminerInitialization.cpp" />
     <ClCompile Include="Dataminer\Dataminer.ixx" />
     <ClCompile Include="Dataminer\DataminerLoading.cpp" />
