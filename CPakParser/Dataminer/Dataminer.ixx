@@ -3,6 +3,8 @@ module;
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 #include <future>
+// CPakParser converts parser load errors to empty optionals. No Unreal equivalent.
+#include <stdexcept>
 #include <xlocinfo>
 
 // CPakParser module ownership. No Unreal equivalent.
@@ -16,7 +18,8 @@ export import CPakParser.Encryption.AES;
 export import CPakParser.Files.ExportState;
 export import CPakParser.Map;
 import CPakParser.Paks.PakFile;
-// CPakParser loads a texture by soft object path. No Unreal equivalent for the parser API.
+// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: resolve long package names.
+import CPakParser.IOStore.PackageReader;
 export import CPakParser.Paths.SoftObjectPath;
 export import CPakParser.Texture2D;
 
@@ -55,7 +58,6 @@ private:
 	void OnPakMounted(TSharedPtr<FPakFile> Pak);
 
 	void SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISerializableFile> OutFile);
-	TObjectPtr<UTexture2D> LoadTexture(std::string PackageName, std::string ExportName);
 
 public:
 
@@ -90,7 +92,8 @@ public:
 
 		auto Ret = std::make_shared<T>();
 
-		SerializeFileInternal(Ret);
+		// CPakParser resolves the supplied path before serialization. No Unreal equivalent.
+		SerializeFileInternal(FilePath, Ret);
 
 		return Ret;
 	}
@@ -99,32 +102,42 @@ public:
 	UPackagePtr LoadPackage(FFileEntryInfo& Entry);
 	UPackagePtr LoadPackage(FGameFilePath Path, FExportState& State);
 	UPackagePtr LoadPackage(FFileEntryInfo& Entry, FExportState& State);
-	// Runtime/Engine/Private/StreamableManager.cpp: resolve an on-demand soft object path when needed.
-	TObjectPtr<UTexture2D> LoadTexture(FSoftObjectPath Path);
-
-	template <typename T = UObject>
-	TObjectPtr<T> LoadObject(FGameFilePath Path)
+	// CPakParser compatibility entry point for soft texture references. No Unreal equivalent.
+	TObjectPtr<UTexture2D> LoadTexture(FSoftObjectPath Path)
 	{
-		static_assert(std::is_base_of<UObject, T>::value, "Type passed into LoadObject must be a UObject type");
+		return LoadObject<UTexture2D>(Path.GetAssetPathString());
+	}
+
+	// CPakParser uses the path's export name when the caller omits it. No Unreal equivalent.
+	template <typename T = UObject>
+	TObjectPtr<T> LoadObject(FGameFilePath Path, const std::string& ExportName = {})
+	{
+		if (!Path.IsValid())
+			return nullptr;
+		const auto& Name = ExportName.empty() ? Path.ExportName : ExportName;
 
 		// Runtime/Core/Private/IO/PackageId.cpp: resolve Unreal long package names by package ID.
-		if constexpr (std::is_same_v<T, UTexture2D>)
-		{
-			if (Path.Directory.starts_with("../../..//"))
-				return LoadTexture(Path.Directory.substr(9) + Path.FileName, Path.ExportName);
-		}
+		if (Path.Directory.starts_with('/'))
+			return FIoPackageReader(Context, Path.Directory + Path.FileName).LoadObject<T>(Name.empty() ? Path.FileName : Name);
 
-		FExportState State;
-		State.TargetObject = std::make_shared<T>();
-		State.TargetObjectName = Path.ExportName;
-		State.LoadTargetOnly = true;
+		// CPakParser looks up the cooked filename in the mounted index. No Unreal equivalent.
+		auto AssetPath = Path.WithExtension(".uasset");
+		auto Entry = Context->FilesManager.FindFile(AssetPath);
+		return LoadObject<T>(Entry, Name);
+	}
 
-		auto Package = LoadPackage(Path, State);
-
-		if (!Package)
+	// CPakParser reads only the selected export. An empty name selects the primary export. No Unreal equivalent.
+	template <typename T = UObject>
+	TObjectPtr<T> LoadObject(FFileEntryInfo& Entry, const std::string& ExportName = {})
+	{
+		static_assert(std::is_base_of<UObject, T>::value, "Type passed into LoadObject must be a UObject type");
+		if (!Entry.IsValid())
 			return nullptr;
 
-		return Package->GetExportByName(Path.ExportName).As<T>();
+		// CPakParser requests one indexed export. No Unreal equivalent.
+		auto State = FExportState::ForObject<T>(ExportName);
+		auto Package = LoadPackage(Entry, State);
+		return Package ? Package->GetFirstExport().As<T>() : nullptr;
 	}
 
 	std::optional<UPackagePtr> TryLoadPackage(FGameFilePath Path)
@@ -133,12 +146,29 @@ public:
 		return Ret ? std::optional<UPackagePtr>(Ret) : std::nullopt;
 	}
 
+	// CPakParser reports missing exports and parser errors through an optional. No Unreal equivalent.
 	template <typename T = UObject>
-	std::optional<TObjectPtr<T>> TryLoadObject(FGameFilePath Path)
+	std::optional<TObjectPtr<T>> TryLoadObject(FGameFilePath Path, const std::string& ExportName = {}) try
 	{
-		static_assert(std::is_base_of<UObject, T>::value, "Type passed into TryLoadObject must be a UObject type");
+		if (auto Object = LoadObject<T>(std::move(Path), ExportName))
+			return Object;
+		return std::nullopt;
+	}
+	catch (const std::runtime_error&)
+	{
+		return std::nullopt;
+	}
 
-		auto Ret = LoadObject<T>(Path);
-		return Ret ? std::optional<TObjectPtr<T>>(Ret) : std::nullopt;
+	// CPakParser reports indexed object load failures through an optional. No Unreal equivalent.
+	template <typename T = UObject>
+	std::optional<TObjectPtr<T>> TryLoadObject(FFileEntryInfo& Entry, const std::string& ExportName = {}) try
+	{
+		if (auto Object = LoadObject<T>(Entry, ExportName))
+			return Object;
+		return std::nullopt;
+	}
+	catch (const std::runtime_error&)
+	{
+		return std::nullopt;
 	}
 };

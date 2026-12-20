@@ -153,6 +153,9 @@
     <ClCompile Include="Unreal\Files\IOStore\Toc\GlobalTocData.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoStoreToc.cpp" />
+    <ClCompile Include="Unreal\Files\IOStore\IoPackageReader.ixx" />
+    <ClCompile Include="Unreal\Files\IOStore\IoPackageReader.cpp" />
+    <ClCompile Include="Unreal\Misc\Textures\DeferredTexture2D.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\IoTocResource.cpp" />
     <ClCompile Include="Unreal\Misc\Compression\Oodle.cpp" />
     <ClCompile Include="Unreal\Files\Paks\PakFile.cpp" />

@@ -27,9 +27,10 @@ export struct FFileEntryInfo
 		return Ar << Info.Entry.PakIndex;
 	}
 
+	// CPakParser treats an owned entry at index zero as valid. No Unreal equivalent.
 	__forceinline bool IsValid()
 	{
-		return Entry.PakIndex;
+		return AssociatedFile != nullptr;
 	}
 
 	__forceinline void SetOwningFile(IDiskFile* DiskFile)
@@ -81,5 +82,6 @@ protected:
 		uint32_t TocIndex;
 	}Entry;
 
-	IDiskFile* AssociatedFile; // TODO: make this an int index
+	// CPakParser leaves entries returned by a failed lookup unowned. No Unreal equivalent.
+	IDiskFile* AssociatedFile = nullptr; // TODO: make this an int index
 };

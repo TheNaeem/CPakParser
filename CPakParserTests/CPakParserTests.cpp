@@ -4,8 +4,6 @@ import CPakParser.Dataminer;
 import CPakParser.Paths.SoftObjectPath;
 import CPakParser.Structs.InstancedStruct;
 import CPakParser.Texture2D;
-import CPakParser.Package.Id;
-import CPakParser.IOStore.ChunkId;
 
 #include <chrono>
 #include <cstdio>
@@ -36,34 +34,6 @@ static std::optional<FSoftObjectPath> FindLargeIcon(const UObject& Skin)
 		}
 	}
 	return std::nullopt;
-}
-
-// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: load the soft path's package by ID.
-static TObjectPtr<UTexture2D> LoadIcon(Dataminer& Core, const std::vector<FIoStoreToc*>& Containers, FSoftObjectPath& Icon)
-{
-	const auto Path = Icon.GetAssetPath();
-	auto Chunk = FIoChunkId(FPackageId(Path.GetPackageName()).Value(), 0, EIoChunkType::ExportBundleData);
-	for (auto* Container : Containers)
-	{
-		const auto Index = Container->GetTocEntryIndex(Chunk);
-		if (Index < 0)
-			continue;
-
-		FFileEntryInfo Entry(static_cast<uint32_t>(Index));
-		Entry.SetOwningFile(Container);
-		FExportState State;
-		State.TargetObject = std::make_shared<UTexture2D>();
-		State.TargetObjectName = Path.GetAssetName();
-		State.LoadTargetOnly = true;
-		auto Package = Core.LoadPackage(Entry, State);
-		if (Package)
-		{
-			auto Texture = Package->GetExportByName(State.TargetObjectName).As<UTexture2D>();
-			if (Texture)
-				return Texture;
-		}
-	}
-	return nullptr;
 }
 
 // CPakParser's outfit icon benchmark. No Unreal equivalent.
@@ -113,14 +83,6 @@ int main()
 		return 1;
 	}
 
-	std::vector<FIoStoreToc*> Containers;
-	auto Mounted = Core.GetMountedFiles();
-	for (auto It = Mounted.rbegin(); It != Mounted.rend(); ++It)
-	{
-		if (auto* Toc = dynamic_cast<FIoStoreToc*>(It->get()))
-			Containers.push_back(Toc);
-	}
-
 	using Clock = std::chrono::steady_clock;
 	Clock::duration TextureTime{};
 	size_t SkinFailures = 0;
@@ -132,31 +94,23 @@ int main()
 	uint64_t PngBytes = 0;
 	for (auto& [Key, Entry] : *Outfits)
 	{
-		// CPakParser loads the primary export for the icon benchmark. No Unreal equivalent.
-		FExportState State;
-		State.TargetObject = std::make_shared<UObject>();
-		State.LoadTargetOnly = true;
-		try
-		{
-			if (!Core.LoadPackage(Entry, State))
-			{
-				++SkinFailures;
-				continue;
-			}
-		}
-		catch (const std::runtime_error&)
+		// CPakParser uses an empty name to select the primary export. No Unreal equivalent.
+		auto LoadedSkin = Core.TryLoadObject(Entry);
+		if (!LoadedSkin)
 		{
 			++SkinFailures;
 			continue;
 		}
 
-		const auto SkinName = State.TargetObject->GetName();
+		// CPakParser reads the loaded outfit's name and icon. No Unreal equivalent.
+		auto& Skin = *LoadedSkin;
+		const auto SkinName = Skin->GetName();
 		if (SkinName.empty())
 		{
 			++SkinFailures;
 			continue;
 		}
-		auto Icon = FindLargeIcon(*State.TargetObject);
+		auto Icon = FindLargeIcon(*Skin);
 		if (!Icon)
 		{
 			++NoIcon;
@@ -168,7 +122,8 @@ int main()
 		const auto TextureStart = Clock::now();
 		try
 		{
-			auto Texture = LoadIcon(Core, Containers, *Icon);
+			// Runtime/CoreUObject/Private/UObject/SoftObjectPath.cpp: FSoftObjectPath::GetAssetPathString.
+			auto Texture = Core.LoadObject<UTexture2D>(Icon->GetAssetPathString());
 			bTextureLoaded = static_cast<bool>(Texture);
 			if (Texture)
 				Png = Texture->Decode();

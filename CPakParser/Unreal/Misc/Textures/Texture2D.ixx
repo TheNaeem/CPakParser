@@ -6,6 +6,9 @@ module;
 export module CPakParser.Texture2D;
 
 export import CPakParser.Texture;
+// Runtime/Engine/Private/StreamableManager.cpp: defer remote package resolution.
+import CPakParser.IOStore.PackageReader;
+import <string>;
 // CPakParser returns encoded image bytes. No Unreal equivalent.
 import <vector>;
 import <cstdint>;
@@ -39,6 +42,9 @@ public:
 			SerializeCookedPlatformData(Ar, bSerializeMipData);
 		}
 	}
+
+	// CPakParser defers an on-demand texture until a mip is requested. No Unreal equivalent.
+	static TObjectPtr<UTexture2D> CreateDeferred(FIoPackageReader Reader, const std::string& Name);
 
 	// CPakParser encodes the highest available mip or an explicitly selected cooked mip. No Unreal equivalent.
 	// An unavailable mip or an unsupported format returns an empty vector.

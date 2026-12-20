@@ -43,17 +43,22 @@ FGameFilePath::FGameFilePath(std::string InFilePath)
 		ExportName = FileName;
 	}
 
-	if (!Directory.starts_with(BaseMountPoint)) // TODO: a better less lazier way
+	// Runtime/CoreUObject/Private/Misc/PackageName.cpp: preserve rooted long package names.
+	if (!Directory.starts_with('/') && !Directory.starts_with(BaseMountPoint))
 		Directory = BaseMountPoint + Directory;
 }
 
 FGameFilePath::FGameFilePath(std::string InFileDirectory, std::string InFileName)
 	: Directory(InFileDirectory), FileName(InFileName)
 {
+	// CPakParser leaves an empty directory invalid. No Unreal equivalent.
+	if (Directory.empty())
+		return;
 	if (Directory.back() != '/')
 		Directory += '/';
 
-	if (!Directory.starts_with(BaseMountPoint)) // TODO: a better less lazier way
+	// Runtime/CoreUObject/Private/Misc/PackageName.cpp: preserve rooted long package names.
+	if (!Directory.starts_with('/') && !Directory.starts_with(BaseMountPoint))
 		Directory = BaseMountPoint + Directory;
 }
 
