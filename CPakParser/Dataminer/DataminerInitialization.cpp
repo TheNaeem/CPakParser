@@ -53,30 +53,36 @@ bool Dataminer::SubmitKey(const char* AesKeyString, const char* GuidString)
 {
 	if (!AesKeyString)
 		return false;
-	auto Guid = GuidString ? FGuid(GuidString) : FGuid();
+	FGuid Guid;
+	if (GuidString && !FGuid::Parse(GuidString, Guid))
+	{
+		LogError("Invalid encryption key GUID: %s", GuidString);
+		return false;
+	}
 	auto Key = FAESKey(AesKeyString);
 	if (!Key.IsValid())
 		return false;
 
-	if (Context->EncryptionKeyManager.HasKey(Guid))
-	{
-		LogWarn("Attempting to register a key with a GUID that has already been registered.");
-		return false;
-	}
-
-	Context->EncryptionKeyManager.AddKey(Guid, Key);
-
-	if (!bIsInitialized) return true; // if the pak manager hasn't been initialized yet, the key will get cached and used when the dataminer gets initialized
-
+	// CPakParser mounts the archives that were waiting for this key. No Unreal equivalent.
 	std::vector<std::string> Paths;
 	{
 		SCOPE_LOCK(MountCritSection);
 		for (const auto& [Path, KeyGuid] : PendingMounts)
 			if (KeyGuid == Guid)
 				Paths.push_back(Path);
+
+		// Archives still waiting on a registered key mean that key was wrong, so it can be replaced.
+		if (Paths.empty() && Context->EncryptionKeyManager.HasKey(Guid))
+		{
+			LogWarn("Attempting to register a key with a GUID that has already been registered.");
+			return false;
+		}
+		Context->EncryptionKeyManager.AddKey(Guid, Key);
 		for (const auto& Path : Paths)
 			PendingMounts.erase(Path);
 	}
+	if (Paths.empty() && bIsInitialized)
+		LogWarn("No archive is waiting for this encryption key");
 	std::sort(Paths.begin(), Paths.end()); // PendingMounts is unordered, but mount order decides overrides
 
 	return Paths.empty() || MountArchives(std::move(Paths)) != 0;

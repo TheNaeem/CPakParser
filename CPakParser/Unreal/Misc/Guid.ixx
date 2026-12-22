@@ -1,17 +1,6 @@
 export module CPakParser.Misc.FGuid;
 
 import <string>;
-import <sstream>;
-
-uint32_t ConvertHexStringToInt(std::string hexString)
-{
-	uint32_t ret;
-	std::stringstream ss;
-	ss << std::hex << hexString.c_str();
-	ss >> ret;
-
-	return ret;
-}
 
 export struct FGuid
 {
@@ -29,12 +18,21 @@ export struct FGuid
 	{
 	}
 
-	FGuid(std::string HexString)
+	FGuid(std::string HexString) : FGuid()
 	{
-		A = ConvertHexStringToInt(HexString.substr(0, 8));
-		B = ConvertHexStringToInt(HexString.substr(8, 8));
-		C = ConvertHexStringToInt(HexString.substr(16, 8));
-		D = ConvertHexStringToInt(HexString.substr(24, 8));
+		Parse(HexString, *this);
+	}
+
+	// Runtime/Core/Private/Misc/Guid.cpp: FGuid::Parse. Accepts plain digits, with or without hyphens and braces.
+	static bool Parse(std::string HexString, FGuid& OutGuid)
+	{
+		std::erase_if(HexString, [](char Char) { return Char == '-' || Char == '{' || Char == '}'; });
+		if (HexString.size() != 32 || HexString.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+			return false;
+
+		const auto ReadInt = [&](size_t Offset) { return static_cast<int32_t>(std::stoul(HexString.substr(Offset, 8), nullptr, 16)); };
+		OutGuid = FGuid(ReadInt(0), ReadInt(8), ReadInt(16), ReadInt(24));
+		return true;
 	}
 
 	bool operator==(FGuid Other) const

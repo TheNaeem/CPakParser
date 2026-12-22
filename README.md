@@ -25,12 +25,7 @@ Build the x64 solution with Visual Studio and its vcpkg component. The manifest 
 
 	for (auto& Outfit : Outfits)
 	{
-		auto Pkg = Core.LoadPackage(Outfit.second);
-
-		if (!Pkg)
-			continue;
-
-		auto Object = Pkg->GetFirstExport();
+		auto Object = Core.TryLoadObject(Outfit.second); // The export named after the file, which is not always the package's first
 
 		if (!Object)
 			continue;
@@ -44,6 +39,10 @@ Build the x64 solution with Visual Studio and its vcpkg component. The manifest 
 ```
 
 Call `Initialize()` and then `MountAllPakFiles()` separately to control when archives are mounted.
+
+## Encrypted archives
+
+Archives whose key is missing or wrong are skipped when mounting and listed by `GetUnmountedPaks()`. Call `SubmitKey(Key, Guid)` at any time to mount the ones waiting for that key. It returns false if the key or GUID is malformed, or if none of those archives could be opened, in which case you can submit another key. `Files()` and `TryGetDirectory()` return copies, so call them again after submitting a key to see the new files.
 
 ## Loading from several threads
 

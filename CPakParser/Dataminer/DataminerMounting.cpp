@@ -21,7 +21,7 @@ void Dataminer::DeferMount(const std::string& Path, const FGuid& Guid)
 {
 	SCOPE_LOCK(MountCritSection);
 	PendingMounts.insert_or_assign(Path, Guid);
-	LogWarn("Deferring mount until the encryption key is registered: %s", Path.c_str());
+	LogWarn("Deferring mount until a working encryption key is registered: %s", Path.c_str());
 }
 
 // Runtime/PakFile/Private/IPlatformFilePak.cpp: FPakPlatformFile::Mount.
@@ -46,6 +46,8 @@ TSharedPtr<IDiskFile> Dataminer::OpenPak(const std::string& InPakFilePath)
 	if (!Pak->LoadIndex())
 	{
 		LogError("Could not read PAK index: %s", InPakFilePath.c_str());
+		if (Info.bEncryptedIndex)
+			DeferMount(InPakFilePath, Info.EncryptionKeyGuid); // The key may be wrong
 		return nullptr;
 	}
 	return Pak;
@@ -100,6 +102,8 @@ TSharedPtr<IDiskFile> Dataminer::OpenToc(const std::string& InTocPath)
 	if (!Reader->Initialize(Context->Provider, Key, bGlobal) || (bGlobal && !Context->GlobalToc.Serialize(Reader)))
 	{
 		LogError("Could not open TOC containers: %s", InTocPath.c_str());
+		if (Resource->Header.IsEncrypted())
+			DeferMount(InTocPath, Resource->Header.EncryptionKeyGuid); // The key may be wrong
 		return nullptr;
 	}
 	Toc->SetReader(Reader);

@@ -9,14 +9,12 @@ import CPakParser.Encryption.AES;
 import CPakParser.Map;
 import CPakParser.Misc.FGuid;
 
+// CPakParser lets a later key replace a wrong one. No Unreal equivalent.
 void FEncryptionKeyManager::AddKey(const FGuid& InGuid, const FAESKey InKey)
 {
 	SCOPE_LOCK(CriticalSection);
 
-	if (!Keys.contains(InGuid))
-	{
-		Keys.insert_or_assign(InGuid, InKey);
-	}
+	Keys.insert_or_assign(InGuid, InKey);
 }
 
 bool FEncryptionKeyManager::GetKey(const FGuid& InGuid, FAESKey& OutKey)
