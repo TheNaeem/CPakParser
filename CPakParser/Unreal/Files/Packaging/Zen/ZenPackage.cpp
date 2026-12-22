@@ -14,6 +14,7 @@ import CPakParser.Packaging.LazyPackage;
 import CPakParser.Zen.Data;
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::ExportBufferBegin.
 import CPakParser.Serialization.MemoryReader;
+import CPakParser.Structs.LevelSaveRecord;
 
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FAsyncPackage2::EventDrivenIndexToObject.
 UObjectPtr UZenPackage::IndexToObject(const FZenPackageData& PackageData, FPackageObjectIndex Index)
@@ -147,6 +148,17 @@ std::optional<UObjectPtr> UZenPackage::TrySerializeExport(FZenPackageData& Packa
 	auto& Reader = static_cast<FMemoryReader&>(*PackageData.Reader);
 	const auto PackageLimit = Reader.TotalSize();
 	Reader.SetLimitSize(Reader.Tell() + Export.CookedSerialSize);
+	// FortniteGame ULevelSaveRecord::Serialize: a custom header comes before the properties. No public Unreal source.
+	for (const UStruct* Struct = Object->Class.Get(); Struct; Struct = Struct->GetSuper().Get())
+	{
+		if (Struct->Name == "LevelSaveRecord")
+		{
+			FLevelSaveRecordHeader Header;
+			Reader << Header;
+			break;
+		}
+	}
+
 	Object->Serialize(Reader);
 	Reader.SetLimitSize(PackageLimit);
 
