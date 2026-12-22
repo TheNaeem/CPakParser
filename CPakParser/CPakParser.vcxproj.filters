@@ -3,6 +3,8 @@
   <ItemGroup>
     <!-- CPakParser Zstandard project entries. No Unreal equivalent. -->
     <ClCompile Include="..\Dependencies\zstddeclib.c" />
+    <ClCompile Include="Unreal\Misc\Compression\Zlib.cpp" />
+    <ClCompile Include="Unreal\Misc\Compression\Zlib.ixx" />
     <ClCompile Include="Unreal\Misc\Compression\ZStandard.cpp" />
     <ClCompile Include="Unreal\Misc\Compression\ZStandard.ixx" />
     <ClCompile Include="Unreal\Misc\Encryption\AES.cpp" />
@@ -28,10 +30,16 @@
     <ClCompile Include="Unreal\Misc\Textures\DeferredTexture2D.cpp" />
     <ClCompile Include="Unreal\Files\FileProvider.ixx" />
     <ClCompile Include="Unreal\Files\FileProvider.cpp" />
+    <ClCompile Include="Unreal\Files\BuildPatch\BuildPatchManifest.cpp" />
+    <ClCompile Include="Unreal\Files\BuildPatch\BuildPatchManifest.ixx" />
     <!-- CPakParser HTTP utility and disk cache. No Unreal equivalent. -->
     <ClCompile Include="Unreal\Misc\Http.ixx" />
     <ClCompile Include="Unreal\Misc\Http.cpp" />
     <ClCompile Include="Unreal\Files\ChunkCache.ixx" />
+    <ClCompile Include="Unreal\Files\BuildPatch\BuildPatchChunkStore.ixx" />
+    <ClCompile Include="Unreal\Files\BuildPatch\BuildPatchChunkStore.cpp" />
+    <ClCompile Include="Unreal\Files\BuildPatch\BuildPatchProvider.ixx" />
+    <ClCompile Include="Unreal\Files\BuildPatch\BuildPatchProvider.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.cpp" />
     <ClCompile Include="..\Dependencies\BLAKE3\blake3.c" />

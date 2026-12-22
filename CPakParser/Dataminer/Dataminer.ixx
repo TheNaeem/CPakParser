@@ -3,6 +3,7 @@ module;
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 #include <future>
+#include <span>
 #include <stdexcept>
 #include <xlocinfo>
 
@@ -10,7 +11,7 @@ module;
 export module CPakParser.Dataminer;
 
 export import CPakParser.Core.GlobalContext;
-export import CPakParser.Files.Provider;
+export import CPakParser.BuildPatch.Provider;
 export import CPakParser.Files.GameFilePath;
 export import CPakParser.Files.SerializableFile;
 export import CPakParser.Misc.FGuid;
@@ -64,6 +65,7 @@ public:
 
 	Dataminer(const char* PaksFolderDir);
 	explicit Dataminer(TSharedPtr<IFileProvider> Provider);
+	explicit Dataminer(std::span<const uint8_t> Manifest, FBuildPatchOptions Options = {});
 
 	/* INITIALIZATION */
 

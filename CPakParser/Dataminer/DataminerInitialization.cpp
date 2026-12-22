@@ -24,6 +24,11 @@ Dataminer::Dataminer(TSharedPtr<IFileProvider> Provider) :
 	Context->Provider = std::move(Provider);
 }
 
+Dataminer::Dataminer(std::span<const uint8_t> Manifest, FBuildPatchOptions Options)
+	: Dataminer(std::make_shared<FBuildPatchProvider>(Manifest, std::move(Options)))
+{
+}
+
 // CPakParser startup. No Unreal equivalent.
 bool Dataminer::Initialize()
 {
