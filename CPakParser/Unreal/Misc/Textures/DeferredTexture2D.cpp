@@ -32,7 +32,8 @@ public:
 	}
 
 private:
-	TObjectPtr<UTexture2D> Resolve() const
+	// CPakParser retains the resolved texture for the lifetime of this proxy. No Unreal equivalent.
+	UTexture2D* Resolve() const
 	{
 		std::lock_guard Lock(ResolveLock);
 		if (!Resolved)
@@ -42,7 +43,7 @@ private:
 			if (auto Package = Reader.Read(State))
 				Resolved = Package->GetFirstExport().As<UTexture2D>();
 		}
-		return Resolved;
+		return Resolved.Get();
 	}
 
 	FIoPackageReader Reader;

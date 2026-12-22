@@ -38,30 +38,29 @@ void Dataminer::SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISeria
 
 UPackagePtr Dataminer::LoadPackage(FGameFilePath Path)
 {
+	// CPakParser defaults to loading all exports. No Unreal equivalent.
 	FExportState State;
-	State.LoadTargetOnly = false;
-
-	return LoadPackage(Path, State);
+	return LoadPackage(std::move(Path), State);
 }
 
 UPackagePtr Dataminer::LoadPackage(FFileEntryInfo& Entry)
 {
+	// CPakParser defaults to loading all exports. No Unreal equivalent.
 	FExportState State;
-	State.LoadTargetOnly = false;
-
 	return LoadPackage(Entry, State);
 }
 
 UPackagePtr Dataminer::LoadPackage(FGameFilePath Path, FExportState& State)
 {
-	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: load a long package name by ID.
+	// Runtime/Core/Private/IO/PackageId.cpp: FPackageId::FromName.
 	if (!Path.IsValid())
 		return nullptr;
 	if (Path.Directory.starts_with('/'))
-		return FIoPackageReader(Context, Path.Directory + Path.FileName).Read(State);
+		return FIoPackageReader(Context, std::move(Path.Directory) + Path.FileName).Read(State);
 
-	auto AssetPath = Path.WithExtension(".uasset");
-	auto Entry = Context->FilesManager.FindFile(AssetPath);
+	// CPakParser already owns a normalized path. No Unreal equivalent.
+	Path.FileName += ".uasset";
+	auto Entry = Context->FilesManager.FindFile(Path);
 
 	return LoadPackage(Entry, State);
 }

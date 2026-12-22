@@ -11,14 +11,10 @@ export struct FExportState
 	std::string TargetObjectName = {};
 	bool LoadTargetOnly = false;
 
-	// CPakParser uses the same target selection for indexed and IoStore loads. No Unreal equivalent.
+	// CPakParser constructs the selected export directly in the load state. No Unreal equivalent.
 	template <typename T>
 	static FExportState ForObject(const std::string& Name)
 	{
-		FExportState State;
-		State.TargetObject = std::make_shared<T>();
-		State.TargetObjectName = Name;
-		State.LoadTargetOnly = true;
-		return State;
+		return { UObjectPtr(std::make_shared<T>()), Name, true };
 	}
 };

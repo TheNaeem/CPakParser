@@ -26,8 +26,6 @@ FGameFilePath::FGameFilePath(std::string InFilePath)
 
 	FileNameIndex++;
 	
-	Directory = InFilePath.substr(0, FileNameIndex);
-
 	auto ExportIndex = InFilePath.find_last_of('.');
 
 	// CPakParser accepts a cooked filename or an object path. No Unreal equivalent.
@@ -43,13 +41,16 @@ FGameFilePath::FGameFilePath(std::string InFilePath)
 		ExportName = FileName;
 	}
 
-	// Runtime/CoreUObject/Private/Misc/PackageName.cpp: preserve rooted long package names.
+	// CPakParser reuses the input buffer for the normalized directory. No Unreal equivalent.
+	InFilePath.resize(FileNameIndex);
+	Directory = std::move(InFilePath);
 	if (!Directory.starts_with('/') && !Directory.starts_with(BaseMountPoint))
-		Directory = BaseMountPoint + Directory;
+		Directory.insert(0, BaseMountPoint);
 }
 
+// CPakParser takes ownership of the supplied path components. No Unreal equivalent.
 FGameFilePath::FGameFilePath(std::string InFileDirectory, std::string InFileName)
-	: Directory(InFileDirectory), FileName(InFileName)
+	: Directory(std::move(InFileDirectory)), FileName(std::move(InFileName))
 {
 	// CPakParser leaves an empty directory invalid. No Unreal equivalent.
 	if (Directory.empty())
@@ -57,9 +58,9 @@ FGameFilePath::FGameFilePath(std::string InFileDirectory, std::string InFileName
 	if (Directory.back() != '/')
 		Directory += '/';
 
-	// Runtime/CoreUObject/Private/Misc/PackageName.cpp: preserve rooted long package names.
+	// CPakParser only prefixes relative cooked paths. No Unreal equivalent.
 	if (!Directory.starts_with('/') && !Directory.starts_with(BaseMountPoint))
-		Directory = BaseMountPoint + Directory;
+		Directory.insert(0, BaseMountPoint);
 }
 
 bool FGameFilePath::IsValid()

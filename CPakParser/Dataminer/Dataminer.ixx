@@ -116,13 +116,13 @@ public:
 			return nullptr;
 		const auto& Name = ExportName.empty() ? Path.ExportName : ExportName;
 
-		// Runtime/Core/Private/IO/PackageId.cpp: resolve Unreal long package names by package ID.
+		// Runtime/Core/Private/IO/PackageId.cpp: FPackageId::FromName.
 		if (Path.Directory.starts_with('/'))
-			return FIoPackageReader(Context, Path.Directory + Path.FileName).LoadObject<T>(Name.empty() ? Path.FileName : Name);
+			return FIoPackageReader(Context, std::move(Path.Directory) + Path.FileName).LoadObject<T>(Name.empty() ? Path.FileName : Name);
 
-		// CPakParser looks up the cooked filename in the mounted index. No Unreal equivalent.
-		auto AssetPath = Path.WithExtension(".uasset");
-		auto Entry = Context->FilesManager.FindFile(AssetPath);
+		// CPakParser already owns a normalized path. No Unreal equivalent.
+		Path.FileName += ".uasset";
+		auto Entry = Context->FilesManager.FindFile(Path);
 		return LoadObject<T>(Entry, Name);
 	}
 
@@ -140,10 +140,12 @@ public:
 		return Package ? Package->GetFirstExport().As<T>() : nullptr;
 	}
 
+	// CPakParser transfers the owned path and package into the optional load. No Unreal equivalent.
 	std::optional<UPackagePtr> TryLoadPackage(FGameFilePath Path)
 	{
-		auto Ret = LoadPackage(Path);
-		return Ret ? std::optional<UPackagePtr>(Ret) : std::nullopt;
+		if (auto Package = LoadPackage(std::move(Path)))
+			return Package;
+		return std::nullopt;
 	}
 
 	// CPakParser reports missing exports and parser errors through an optional. No Unreal equivalent.
