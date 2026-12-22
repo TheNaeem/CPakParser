@@ -34,6 +34,9 @@
     <ClCompile Include="..\Dependencies\BLAKE3\blake3_portable.c" />
     <ClCompile Include="Unreal\Files\FileProvider.ixx" />
     <ClCompile Include="Unreal\Files\FileProvider.cpp" />
+    <ClCompile Include="Unreal\Misc\Http.ixx" />
+    <ClCompile Include="Unreal\Misc\Http.cpp" />
+    <ClCompile Include="Unreal\Files\ChunkCache.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\OnDemandIoStore.cpp" />
     <ClCompile Include="..\Dependencies\zstddeclib.c" />

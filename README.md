@@ -4,7 +4,7 @@
 
 No guarantee it will be worked on anytime soon, as I haven't worked on it in a long time. Really just here cause I put a ton of time into it.
 
-Build the x64 solution with Visual Studio and its vcpkg component. The manifest installs OpenSSL for cpp-httplib's HTTPS requests. On-demand downloads honor `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY`, with the Windows manual proxy settings as a fallback.
+Build the x64 solution with Visual Studio and its vcpkg component. The manifest installs CPR for HTTP and OpenSSL for hashing. Each download worker reuses a CPR session. Configure proxies through libcurl's `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY` environment variables.
 
 *Quick example of usage*:
 

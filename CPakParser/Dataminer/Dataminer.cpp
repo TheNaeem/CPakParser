@@ -51,7 +51,7 @@ void Dataminer::InitializeOnDemand()
 		std::lock_guard Lock(OnDemandOptionsLock);
 		Settings = OnDemandOptions;
 	}
-	Context->OnDemandStore = std::make_shared<FOnDemandIoStore>(Settings.bCaching, Settings.CacheOverride, std::move(Settings.HostOverride));
+	Context->OnDemandStore = std::make_shared<FOnDemandIoStore>(Context->Provider, Settings.bCaching, Settings.CacheOverride, std::move(Settings.HostOverride));
 }
 
 void Dataminer::Options::WithLogging(bool bEnableLogging)

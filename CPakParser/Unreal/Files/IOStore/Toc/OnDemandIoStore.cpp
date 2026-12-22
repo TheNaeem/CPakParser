@@ -2,35 +2,30 @@ module;
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
-#define CPPHTTPLIB_OPENSSL_SUPPORT
-#include "httplib.h"
 #include <Windows.h>
 #include <ShlObj.h>
-#include <Shlwapi.h>
-#include <winhttp.h>
 #include <algorithm>
 #include <array>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "BLAKE3/blake3.h"
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "shlwapi.lib")
-#pragma comment(lib, "winhttp.lib")
 
 module CPakParser.IOStore.OnDemand;
 
 import CPakParser.Compression.Oodle;
 import CPakParser.Logging;
+import CPakParser.Http;
+import CPakParser.Files.ChunkCache;
+import CPakParser.Files.Provider;
 
 namespace
 {
@@ -76,29 +71,10 @@ namespace
 	}
 
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: host group and chunk directory.
-	struct FEndpoint
-	{
-		std::string Origin, Path;
-		bool bSecure = false;
-	};
-
-	FEndpoint ParseEndpoint(const std::string& Url)
-	{
-		httplib::detail::UrlComponents Parts;
-		int Port;
-		if (Url.find_first_of("?#") != std::string::npos || !httplib::detail::parse_url(Url, Parts) || Parts.host.empty()
-			|| (!Parts.port.empty() && !httplib::detail::parse_port(Parts.port, Port)))
-			return {};
-		const bool bSecure = Parts.scheme == "https";
-		if (!bSecure && (Parts.scheme != "http" || (Parts.host != "localhost" && Parts.host != "127.0.0.1")))
-			return {};
-		return {Url.substr(0, Url.size() - Parts.path.size()), std::move(Parts.path), bSecure};
-	}
-
 	struct FContainer
 	{
-		std::filesystem::path Toc;
-		FEndpoint Endpoint;
+		std::string Toc;
+		std::string ChunkUrl; // Empty when the TOC has no usable host
 		std::vector<FPartition> Partitions;
 		std::vector<FIoChunkId> Ids;
 		std::vector<FChunkEntry> Chunks;
@@ -141,15 +117,6 @@ namespace
 	}
 
 	uint64_t AlignBlock(uint64_t Size) { return (Size + 15) & ~uint64_t(15); }
-
-	// CPakParser reads only the requested range from a cache file or manifest. No Unreal equivalent.
-	bool ReadFileRange(const std::filesystem::path& File, uint64_t Offset, uint8_t* Data, size_t Size)
-	{
-		std::ifstream Stream(File, std::ios::binary | std::ios::ate);
-		const auto FileSize = Stream.tellg();
-		return FileSize >= 0 && Offset <= uint64_t(FileSize) && Size <= uint64_t(FileSize) - Offset
-			&& bool(Stream.seekg(Offset).read(reinterpret_cast<char*>(Data), Size));
-	}
 
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandConfig.cpp: GetInstallCacheDirectory.
 	std::filesystem::path FortniteInstallCache()
@@ -222,15 +189,18 @@ namespace
 			uint32_t Count;
 			if (Remaining < 4 || !Read(Count) || Count > uint64_t(Remaining - 4) / sizeof(FLocation))
 				return;
-			std::vector<FLocation> Locations(Count);
-			if (!Stream.read(reinterpret_cast<char*>(Locations.data()), Locations.size() * sizeof(FLocation))
+			// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandInstallCache.cpp: FCasSnapshot::FCasState::ChunkLocations.
+			const auto Locations = std::make_unique_for_overwrite<FLocation[]>(Count);
+			if (!Stream.read(reinterpret_cast<char*>(Locations.get()), Count * sizeof(FLocation))
 				|| (Version >= 6 && !SkipArray(14)) || !Skip(4))
 				return;
 			uint8_t Type = 0;
 			if ((Version >= 5 && (!Read(Type) || Type >= 4))
 				|| (Version >= 10 && !Skip(8)) || (Version >= 11 && !Skip(8)))
 				return;
-			for (const auto& Location : Locations)
+			// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandInstallCache.cpp: FCasSnapshot::FromJournal reserves the lookup.
+			Snapshot.reserve(Snapshot.size() + Count);
+			for (const auto& Location : std::span(Locations.get(), Count))
 				if (Location.Block && Location.Offset != UINT32_MAX)
 					Snapshot.insert_or_assign(Location.Hash, FCacheLocation{Location.Block, Location.Offset, Type});
 		}
@@ -297,173 +267,11 @@ namespace
 		return Root / Directories[Location.Type] / (Hex<wchar_t>(Block) + L".ucas");
 	}
 
-	// CPakParser keeps its downloaded chunks in separate files. No Unreal equivalent.
-	void SaveChunk(const std::filesystem::path& File, std::span<const uint8_t> Data)
-	{
-		const auto Directory = File.parent_path();
-		wchar_t Temp[MAX_PATH];
-		if (!GetTempFileNameW(Directory.c_str(), L"cpi", 0, Temp))
-		{
-			std::error_code Error;
-			if (!std::filesystem::create_directories(Directory, Error)
-				&& (Error || !std::filesystem::is_directory(Directory, Error)))
-				return;
-			if (!GetTempFileNameW(Directory.c_str(), L"cpi", 0, Temp))
-				return;
-		}
-		std::ofstream Stream(std::filesystem::path(Temp), std::ios::binary);
-		Stream.write(reinterpret_cast<const char*>(Data.data()), Data.size());
-		Stream.close();
-		if (!Stream || !MoveFileExW(Temp, File.c_str(), MOVEFILE_REPLACE_EXISTING))
-			DeleteFileW(Temp);
-	}
-
-	// CPakParser honors the process proxy before falling back to Windows settings. No Unreal equivalent.
-	std::string ReadEnvironment(const char* Name)
-	{
-		const DWORD Capacity = GetEnvironmentVariableA(Name, nullptr, 0);
-		if (!Capacity)
-			return {};
-		std::string Value(Capacity, '\0');
-		const DWORD Length = GetEnvironmentVariableA(Name, Value.data(), Capacity);
-		Value.resize(Length < Capacity ? Length : 0);
-		return Value;
-	}
-
-	// CPakParser reads static Windows proxy settings without using WinHTTP for downloads. No Unreal equivalent.
-	std::wstring_view NextProxyToken(std::wstring_view& List)
-	{
-		constexpr std::wstring_view Separators = L"; \t\r\n";
-		const auto Start = List.find_first_not_of(Separators);
-		if (Start == std::wstring_view::npos)
-			return {};
-		const auto End = List.find_first_of(Separators, Start);
-		const auto Token = List.substr(Start, End - Start);
-		List.remove_prefix(std::min(End, List.size()));
-		return Token;
-	}
-
-	std::string ReadWindowsProxy(const std::string& Origin)
-	{
-		WINHTTP_CURRENT_USER_IE_PROXY_CONFIG Settings{};
-		if (!WinHttpGetIEProxyConfigForCurrentUser(&Settings))
-			return {};
-		using FSetting = std::unique_ptr<wchar_t, decltype(&GlobalFree)>;
-		const FSetting Proxy(Settings.lpszProxy, GlobalFree);
-		const FSetting Bypass(Settings.lpszProxyBypass, GlobalFree);
-		const FSetting Pac(Settings.lpszAutoConfigUrl, GlobalFree);
-		if (!Proxy)
-			return {};
-
-		if (Bypass)
-		{
-			httplib::detail::UrlComponents Parts;
-			httplib::detail::parse_url(Origin, Parts);
-			const std::wstring Host(Parts.host.begin(), Parts.host.end());
-			std::wstring_view List(Bypass.get());
-			for (auto Token = NextProxyToken(List); !Token.empty(); Token = NextProxyToken(List))
-			{
-				if (Token.size() == 7 && _wcsnicmp(Token.data(), L"<local>", 7) == 0)
-				{
-					if (Host.find_first_of(L".:") == std::wstring::npos)
-						return {};
-				}
-				else if (PathMatchSpecW(Host.c_str(), std::wstring(Token).c_str()))
-					return {};
-			}
-		}
-
-		std::wstring_view List(Proxy.get());
-		std::wstring_view Selected;
-		for (auto Entry = NextProxyToken(List); !Entry.empty(); Entry = NextProxyToken(List))
-		{
-			if (Entry.size() > 6 && _wcsnicmp(Entry.data(), L"https=", 6) == 0)
-			{
-				Selected = Entry.substr(6);
-				break;
-			}
-			if (Selected.empty() && Entry.find(L'=') == std::wstring_view::npos)
-				Selected = Entry;
-		}
-		return std::string(Selected.begin(), Selected.end());
-	}
-
-	// CPakParser passes the process proxy and bypass list to cpp-httplib. No Unreal equivalent.
-	void ConfigureProxy(httplib::Client& Client, const FEndpoint& Endpoint)
-	{
-		if (!Endpoint.bSecure)
-			return;
-		auto Proxy = ReadEnvironment("HTTPS_PROXY");
-		if (Proxy.empty())
-			Proxy = ReadEnvironment("ALL_PROXY");
-		if (Proxy.empty())
-			Proxy = ReadWindowsProxy(Endpoint.Origin);
-		httplib::detail::UrlComponents Parts;
-		int Port = 80;
-		if (Proxy.find_first_of("?#") != std::string::npos || !httplib::detail::parse_url(Proxy, Parts) || Parts.host.empty()
-			|| (!Parts.scheme.empty() && Parts.scheme != "http")
-			|| (!Parts.path.empty() && Parts.path != "/")
-			|| (!Parts.port.empty() && !httplib::detail::parse_port(Parts.port, Port)))
-			return;
-
-		auto Entries = ReadEnvironment("NO_PROXY");
-		std::vector<std::string> Bypass{"localhost", "127.0.0.1", "::1"};
-		for (std::string_view Remaining = Entries; !Remaining.empty();)
-		{
-			const auto Comma = Remaining.find(',');
-			Bypass.emplace_back(Remaining.substr(0, Comma));
-			if (Comma == std::string_view::npos)
-				break;
-			Remaining.remove_prefix(Comma + 1);
-		}
-		Client.set_proxy(Parts.host, Port);
-		Client.set_no_proxy(Bypass);
-	}
-
-	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandContentInstaller.cpp: issue a partition range request.
-	bool FetchRange(const FEndpoint& Endpoint, const FPartition& Partition, uint64_t Offset, std::span<uint8_t> Data)
-	{
-		// CPakParser reuses the connection for successive ranges on the same host.
-		thread_local std::string Origin;
-		thread_local std::optional<httplib::Client> Client;
-		if (!Client || Origin != Endpoint.Origin)
-		{
-			Client.emplace(Endpoint.Origin);
-			Origin = Endpoint.Origin;
-			Client->set_keep_alive(true);
-			Client->set_connection_timeout(5);
-			Client->set_read_timeout(10);
-			Client->set_write_timeout(10);
-			Client->set_decompress(false);
-			ConfigureProxy(*Client, Endpoint);
-		}
-		const auto Hash = Hex<char>(Partition.Hash);
-		auto Object = Endpoint.Path;
-		Object.append("/").append(Hash, 0, 2).append("/").append(Hash).append(".iopart");
-		const auto Range = std::to_string(Offset) + "-" + std::to_string(Offset + Data.size() - 1);
-		const auto ExpectedRange = "bytes " + Range + "/" + std::to_string(Partition.Size);
-		size_t Written = 0;
-		const auto Response = Client->Get(Object, {{"Range", "bytes=" + Range}, {"Accept-Encoding", "identity"}},
-			[&](const httplib::Response& Headers)
-			{
-				// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandContentInstaller.cpp: accept only the requested partition range.
-				return Headers.status == 206 && Headers.get_header_value_count("Content-Range") == 1
-					&& Headers.get_header_value("Content-Range") == ExpectedRange;
-			},
-			[&](const char* Bytes, size_t Count)
-			{
-				if (Count > Data.size() - Written)
-					return false;
-				std::memcpy(Data.data() + Written, Bytes, Count);
-				Written += Count;
-				return true;
-			});
-		return Response && Written == Data.size();
-	}
 }
 
 struct FOnDemandIoStore::FState
 {
+	std::shared_ptr<IFileProvider> Provider;
 	std::filesystem::path Cache, FortniteCache;
 	FCacheIndex NativeIndex;
 	std::string HostOverride;
@@ -471,9 +279,10 @@ struct FOnDemandIoStore::FState
 };
 
 // Runtime/Experimental/IoStore/OnDemand/Private/OnDemandConfig.cpp: local install cache location.
-FOnDemandIoStore::FOnDemandIoStore(bool bCaching, const std::filesystem::path& CacheOverride, std::string HostOverride)
+FOnDemandIoStore::FOnDemandIoStore(std::shared_ptr<IFileProvider> Provider, bool bCaching, const std::filesystem::path& CacheOverride, std::string HostOverride)
 	: State(std::make_unique<FState>())
 {
+	State->Provider = std::move(Provider);
 	State->HostOverride = std::move(HostOverride);
 	while (State->HostOverride.ends_with('/'))
 		State->HostOverride.pop_back();
@@ -504,17 +313,24 @@ FOnDemandIoStore::FOnDemandIoStore(bool bCaching, const std::filesystem::path& C
 FOnDemandIoStore::~FOnDemandIoStore() = default;
 
 // Runtime/Experimental/IoStore/OnDemandCore/Private/Serialization/OnDemandContainerToc.cpp: V2 reader.
-bool FOnDemandIoStore::Mount(const std::filesystem::path& Path)
+bool FOnDemandIoStore::Mount(const std::string& Path)
 {
 	constexpr char Signature[] = "UE ON-DEMAND TOC";
-	std::ifstream Ar(Path, std::ios::binary | std::ios::ate);
-	const auto Size = Ar.tellg();
+	if (std::any_of(State->Containers.begin(), State->Containers.end(), [&](const FContainer& Container) { return Container.Toc == Path; }))
+		return true;
+
+	auto Reader = State->Provider->OpenRead(Path);
+	if (!Reader) return false;
+	auto& Ar = *Reader;
+	const auto Size = Ar.TotalSize();
+	if (Size < int64_t(TocHeaderSize + 16)) return false;
 	FTocHeader Header;
 	char Footer[16];
-	if (Size < std::streamoff(TocHeaderSize + sizeof Footer)
-		|| !Ar.seekg(0).read(reinterpret_cast<char*>(&Header), sizeof Header)
-		|| std::memcmp(Header.Signature, Signature, 16) || Header.Major != 1 || Header.Minor != 2
-		|| !Ar.seekg(Size - std::streamoff(sizeof Footer)).read(Footer, sizeof Footer)
+	Ar.Serialize(&Header, sizeof Header);
+	if (!Ar.IsValid()) return false;
+	Ar.Seek(Size - sizeof Footer);
+	Ar.Serialize(Footer, sizeof Footer);
+	if (!Ar.IsValid() || std::memcmp(Header.Signature, Signature, 16) || Header.Major != 1 || Header.Minor != 2
 		|| std::memcmp(Footer, Signature, 16))
 		return false;
 
@@ -525,9 +341,10 @@ bool FOnDemandIoStore::Mount(const std::filesystem::path& Path)
 
 	std::string Strings(Header.StringBytes, '\0');
 	std::vector<FContainerEntry> Entries(Header.ContainerCount);
-	if (!Ar.seekg(TocHeaderSize).read(Strings.data(), Strings.size())
-		|| !Ar.read(reinterpret_cast<char*>(Entries.data()), Entries.size() * sizeof(FContainerEntry)))
-		return false;
+	Ar.Seek(TocHeaderSize);
+	Ar.Serialize(Strings.data(), Strings.size());
+	Ar.Serialize(Entries.data(), Entries.size() * sizeof(FContainerEntry));
+	if (!Ar.IsValid()) return false;
 	const auto GetString = [&](FStringEntry Entry)
 	{
 		if (Entry.Offset > Strings.size() || Entry.Size > Strings.size() - Entry.Offset)
@@ -545,13 +362,14 @@ bool FOnDemandIoStore::Mount(const std::filesystem::path& Path)
 	ChunksDirectory += "/chunks";
 	const auto HostGroup = GetString(Header.HostGroup);
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: set the chunk URL at mount.
-	auto Endpoint = ParseEndpoint(!State->HostOverride.empty() ? State->HostOverride
-		: HostGroup == "BPS" ? "https://egdownload.fastly-edge.com" : "");
-	Endpoint.Path += ChunksDirectory;
+	const std::string Host = !State->HostOverride.empty() ? State->HostOverride
+		: HostGroup == "BPS" ? "https://egdownload.fastly-edge.com" : "";
+	const auto ChunkUrl = FHttp::IsValidBaseUrl(Host) ? Host + ChunksDirectory + "/" : std::string{};
 	const auto ReadArray = [&Ar](auto& Array, uint32_t Count)
 	{
 		Array.resize(Count);
-		return bool(Ar.read(reinterpret_cast<char*>(Array.data()), Array.size() * sizeof(Array[0])));
+		Ar.Serialize(Array.data(), Array.size() * sizeof(Array[0]));
+		return Ar.IsValid();
 	};
 
 	std::vector<FContainer> Containers;
@@ -570,10 +388,12 @@ bool FOnDemandIoStore::Mount(const std::filesystem::path& Path)
 			return false;
 
 		auto& Container = Containers.emplace_back();
-		Container.Endpoint = Endpoint;
+		Container.Toc = Path;
+		Container.ChunkUrl = ChunkUrl;
 		Container.bOodle = Compression == "Oodle";
 		Container.BlockSize = Entry.BlockSize;
-		if (!Ar.seekg(Start) || !ReadArray(Container.Partitions, Entry.PartitionCount)
+		Ar.Seek(Start);
+		if (!ReadArray(Container.Partitions, Entry.PartitionCount)
 			|| !ReadArray(Container.Ids, Entry.ChunkCount) || !ReadArray(Container.Chunks, Entry.ChunkCount)
 			|| !ReadArray(Container.BlockSizes, Entry.BlockCount)
 			|| !std::is_sorted(Container.Ids.begin(), Container.Ids.end(), LessChunk))
@@ -582,12 +402,13 @@ bool FOnDemandIoStore::Mount(const std::filesystem::path& Path)
 		if (Entry.AttachedCount)
 		{
 			// Runtime/Experimental/IoStore/OnDemandCore/Private/Serialization/OnDemandContainerToc.cpp: attachment table.
-			Container.Toc = Path;
 			Container.AttachedOffset = DataStart + Entry.AttachedOffset;
 			Container.AttachedSize = Entry.AttachedSize;
 			if (Container.AttachedOffset > DataEnd || Entry.AttachedSize > DataEnd - Container.AttachedOffset
-				|| uint64_t(Entry.AttachedCount) * sizeof(FAttachedChunk) > Entry.AttachedSize
-				|| !Ar.seekg(Container.AttachedOffset) || !ReadArray(Container.Attached, Entry.AttachedCount)
+				|| uint64_t(Entry.AttachedCount) * sizeof(FAttachedChunk) > Entry.AttachedSize)
+				return false;
+			Ar.Seek(Container.AttachedOffset);
+			if (!ReadArray(Container.Attached, Entry.AttachedCount)
 				|| !std::is_sorted(Container.Attached.begin(), Container.Attached.end(),
 					[](const FAttachedChunk& A, const FAttachedChunk& B) { return LessChunk(A.Id, B.Id); }))
 				return false;
@@ -643,8 +464,13 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 			return bMultiple ? Container.BlockSizes[BlockIndex + Block] : BlockIndex;
 		};
 		const uint64_t DiskSize = AlignBlock(Chunk->EncodedSize);
-		uint64_t BlockBytes = 0;
-		for (uint32_t Block = 0; Block < BlockCount; ++Block)
+		// Runtime/Core/Private/IO/IoChunkEncoding.cpp: FIoChunkEncoding::Decode sums the aligned prefix.
+		const uint32_t FirstBlock = Offset ? uint32_t(Offset / Container.BlockSize) : 0;
+		uint64_t EncodedOffset = 0;
+		for (uint32_t Block = 0; Block < FirstBlock; ++Block)
+			EncodedOffset += AlignBlock(EncodedSize(Block));
+		uint64_t BlockBytes = EncodedOffset;
+		for (uint32_t Block = FirstBlock; Block < BlockCount; ++Block)
 			BlockBytes += AlignBlock(EncodedSize(Block));
 		if (!DiskSize || DiskSize != BlockBytes || DiskSize > UINT32_MAX)
 			continue;
@@ -654,7 +480,7 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 		const std::span<uint8_t> Encoded(Bytes.get(), DiskSize);
 		const auto ReadVerified = [&](const std::filesystem::path& File, uint64_t Start)
 		{
-			return !File.empty() && ReadFileRange(File, Start, Encoded.data(), Encoded.size())
+			return !File.empty() && LoadChunk(File, Encoded, Start)
 				&& VerifyChunk(Chunk->Hash, Encoded.data(), Encoded.size());
 		};
 		bool bRead = false;
@@ -664,7 +490,14 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 		if (Attached != Container.Attached.end() && Attached->Id == Id && Attached->Size == DiskSize
 			&& Attached->Offset >= Container.Attached.size() * sizeof(FAttachedChunk)
 			&& Attached->Offset <= Container.AttachedSize && DiskSize <= Container.AttachedSize - Attached->Offset)
-			bRead = ReadVerified(Container.Toc, Container.AttachedOffset + Attached->Offset);
+		{
+			if (auto Reader = State->Provider->OpenRead(Container.Toc))
+			{
+				Reader->Seek(Container.AttachedOffset + Attached->Offset);
+				Reader->Serialize(Encoded.data(), Encoded.size());
+				bRead = Reader->IsValid() && VerifyChunk(Chunk->Hash, Encoded.data(), Encoded.size());
+			}
+		}
 		if (!bRead)
 		{
 			const auto Native = State->NativeIndex.find(Chunk->Hash);
@@ -678,23 +511,23 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 			bRead = ReadVerified(CacheFile, 0);
 		}
 
-		if (!bRead && Chunk->Partition < Container.Partitions.size() && !Container.Endpoint.Origin.empty())
+		// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandContentInstaller.cpp: partition range request.
+		if (!bRead && Chunk->Partition < Container.Partitions.size() && !Container.ChunkUrl.empty())
 		{
 			const auto& Partition = Container.Partitions[Chunk->Partition];
-			if (Chunk->Offset <= Partition.Size && DiskSize <= Partition.Size - Chunk->Offset)
-			{
-				bRead = FetchRange(Container.Endpoint, Partition, Chunk->Offset, Encoded)
-					&& VerifyChunk(Chunk->Hash, Encoded.data(), Encoded.size());
-				if (bRead && !CacheFile.empty())
-					SaveChunk(CacheFile, Encoded);
-			}
+			const auto Hash = Hex<char>(Partition.Hash);
+			const auto Url = Container.ChunkUrl + Hash.substr(0, 2) + "/" + Hash + ".iopart";
+			bRead = Partition.Size && FHttp::GetRange(Url, Encoded, Chunk->Offset, Partition.Size)
+				&& VerifyChunk(Chunk->Hash, Encoded.data(), Encoded.size());
+			if (bRead && !CacheFile.empty()) SaveChunk(CacheFile, Encoded);
 		}
 		if (!bRead)
 			continue;
 
-		uint64_t EncodedOffset = 0;
+		// Runtime/Core/Private/IO/IoChunkEncoding.cpp: FIoChunkEncoding::Decode visits only the requested blocks.
+		const uint32_t LastBlock = Offset + Size == Chunk->RawSize ? BlockCount - 1 : uint32_t((Offset + Size - 1) / Container.BlockSize);
 		std::unique_ptr<uint8_t[]> Partial;
-		for (uint32_t Block = 0; Block < BlockCount; ++Block)
+		for (uint32_t Block = FirstBlock; Block <= LastBlock; ++Block)
 		{
 			const auto Start = uint64_t(Block) * Container.BlockSize;
 			const auto RawSize = std::min<uint64_t>(Container.BlockSize, Chunk->RawSize - Start);
@@ -703,15 +536,13 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 			EncodedOffset += AlignBlock(Compressed);
 			const auto Begin = std::max(Offset, Start);
 			const auto End = std::min(Offset + Size, Start + RawSize);
-			if (Begin >= End)
-				continue;
 			if (Compressed == RawSize)
-				std::memcpy(Out + Begin - Offset, Source + Begin - Start, End - Begin);
+				std::memcpy(Out + (Begin - Offset), Source + (Begin - Start), End - Begin);
 			else if (Compressed == 0 || Compressed > RawSize || !Container.bOodle)
 				return false;
 			else if (End - Begin == RawSize)
 			{
-				if (!Oodle::Decompress(Source, Compressed, Out + Begin - Offset, RawSize))
+				if (!Oodle::Decompress(Source, Compressed, Out + (Begin - Offset), RawSize))
 					return false;
 			}
 			else
@@ -721,7 +552,7 @@ bool FOnDemandIoStore::Read(const FIoChunkId& Id, uint64_t Offset, uint64_t Size
 					Partial = std::make_unique_for_overwrite<uint8_t[]>(RawSize);
 				if (!Oodle::Decompress(Source, Compressed, Partial.get(), RawSize))
 					return false;
-				std::memcpy(Out + Begin - Offset, Partial.get() + Begin - Start, End - Begin);
+				std::memcpy(Out + (Begin - Offset), Partial.get() + (Begin - Start), End - Begin);
 			}
 		}
 		return true;
