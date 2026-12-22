@@ -47,7 +47,7 @@ public:
 		return !operator==(Other);
 	}
 
-	__forceinline ObjectType* operator->()
+	__forceinline ObjectType* operator->() const
 	{
 		return Val.get();
 	}
@@ -57,7 +57,7 @@ public:
 		return Val.operator bool();
 	}
 
-	__forceinline ObjectType* Get()
+	__forceinline ObjectType* Get() const
 	{
 		return Val.get();
 	}

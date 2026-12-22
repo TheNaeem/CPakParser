@@ -20,6 +20,7 @@ export struct FExportObject
 export struct FZenPackageData
 {
 	TObjectPtr<class UZenPackage> Package;
+	FObjectArray* ObjectArray = nullptr;
 	FSharedAr Reader;
 	FExportState ExportState;
 	FZenPackageHeaderData Header;
@@ -45,6 +46,5 @@ public:
 	void CreateExport(FZenPackageData& PackageData, std::vector<FExportObject>& Exports, int32_t LocalExportIndex);
 	std::optional<UObjectPtr> TrySerializeExport(FZenPackageData& PackageData, int32_t LocalExportIndex);
 
-	template <typename T = UObject>
-	UObjectPtr IndexToObject(FZenPackageHeaderData& Header, std::vector<FExportObject>& Exports, FPackageObjectIndex Index);
+	static UObjectPtr IndexToObject(const FZenPackageData& PackageData, FPackageObjectIndex Index);
 };

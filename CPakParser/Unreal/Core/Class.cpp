@@ -13,11 +13,6 @@ UStruct::~UStruct()
 	}
 }
 
-UStructPtr UStruct::GetSuper()
-{
-	return Super;
-}
-
 void UStruct::SetSuper(UStructPtr Val)
 {
 	Super = Val;
@@ -27,7 +22,7 @@ void UStruct::SerializeScriptProperties(FArchive& Ar, UObjectPtr Object)
 {
 	if (Ar.UseUnversionedPropertySerialization())
 	{
-		FUnversionedSerializer::SerializeUnversionedProperties(This<UStruct>(), Ar, Object);
+		FUnversionedSerializer::SerializeUnversionedProperties(*this, Ar, Object);
 		return;
 	}
 	else

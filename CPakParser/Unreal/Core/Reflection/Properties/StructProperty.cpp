@@ -379,14 +379,12 @@ static const TMap<std::string, TUniquePtr<IPropValue>(*)(FArchive&)> NativeStruc
 
 TUniquePtr<IPropValue> UStruct::SerializeItem(FArchive& Ar)
 {
-	auto StructName = GetName();
-
 #if EXTENSIVE_LOGGING
-	Log("Serializing struct property of type %s", StructName.c_str());
+	Log("Serializing struct property of type %s", Name.c_str());
 #endif
 
 	// Runtime/CoreUObject/Private/UObject/Class.cpp: version-dependent native serializers can decline.
-	if (const auto Native = NativeStructs.find(StructName); Native != NativeStructs.end())
+	if (const auto Native = NativeStructs.find(Name); Native != NativeStructs.end())
 	{
 		if (auto Result = Native->second(Ar))
 			return Result;

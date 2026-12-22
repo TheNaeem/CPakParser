@@ -14,7 +14,7 @@ import CPakParser.Logging;
 
 bool Dataminer::LoadTypeMappings(std::string UsmapFilePath)
 {
-	return Mappings::RegisterTypesFromUsmap(UsmapFilePath, Context->ObjectArray);
+	return Context->ObjectArray.LoadMappings(UsmapFilePath);
 }
 
 std::future<bool> Dataminer::LoadTypeMappingsAsync(std::string UsmapFilePath)

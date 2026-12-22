@@ -120,8 +120,8 @@ class FUnversionedIterator // TODO: refactor this
 {
 public:
 
-	__forceinline FUnversionedIterator(const FUnversionedHeader& Header, UStructPtr& Struct)
-		: It(Struct)
+	__forceinline FUnversionedIterator(const FUnversionedHeader& Header, UStruct& Struct)
+		: It(&Struct)
 		, ZeroMask(Header.ZeroMask)
 		, FragmentIt(Header.Fragments.data())
 		, bDone(!Header.HasValues())
@@ -190,7 +190,7 @@ private:
 	}
 };
 
-void FUnversionedSerializer::SerializeUnversionedProperties(UStructPtr Struct, FArchive& Ar, UObjectPtr Object)
+void FUnversionedSerializer::SerializeUnversionedProperties(UStruct& Struct, FArchive& Ar, UObjectPtr Object)
 {
 	FUnversionedHeader Header;
 	Ar << Header;
@@ -208,7 +208,7 @@ void FUnversionedSerializer::SerializeUnversionedProperties(UStructPtr Struct, F
 		auto Prop = *It;
 		// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: serialized values require a schema entry.
 		if (!Prop)
-			throw std::runtime_error("Unversioned property index exceeds the mapped schema for " + Struct->GetName());
+			throw std::runtime_error("Unversioned property index exceeds the mapped schema for " + Struct.GetName());
 
 #if EXTENSIVE_LOGGING
 		Log("Serializing property %s %d", Prop->Name.c_str(), (int)Prop->Type);

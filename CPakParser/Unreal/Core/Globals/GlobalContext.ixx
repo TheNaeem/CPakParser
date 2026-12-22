@@ -15,6 +15,7 @@ export import :FileEntry;
 export import :IoStoreReader;
 export import :IoStoreToc;
 export import :GlobalTocData;
+export import :ObjectArray;
 import CPakParser.Map;
 import CPakParser.Versions.PackageFileVersion;
 // Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: mounted on-demand state.
@@ -29,6 +30,6 @@ public:
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: on-demand chunk backend.
 	TSharedPtr<FOnDemandIoStore> OnDemandStore;
 	FGlobalTocData GlobalToc;
-	TMap<std::string, UObjectPtr> ObjectArray;
+	FObjectArray ObjectArray;
 	FPackageFileVersion GPackageFileUEVersion{ VER_UE4_AUTOMATIC_VERSION, EUnrealEngineObjectUE5Version::AUTOMATIC_VERSION };
 };

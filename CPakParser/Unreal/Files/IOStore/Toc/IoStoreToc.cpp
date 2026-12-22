@@ -80,10 +80,7 @@ public:
 
 		if (Index.IsImport() && Index.ToImport() < ImportMap.size())
 		{
-			Object = PackageData.Package->IndexToObject(
-				PackageData.Header,
-				PackageData.Exports,
-				PackageData.Header.ImportMap[Index.ToImport()]);
+			Object = UZenPackage::IndexToObject(PackageData, ImportMap[Index.ToImport()]);
 		}
 		else LogError("Bad object import index.");
 
@@ -267,10 +264,8 @@ UObjectPtr ReadStructProperties(FArchive& Ar, const std::string& Name)
 {
 	if (auto* ExportAr = dynamic_cast<FIoExportArchive*>(&Ar))
 	{
-		auto& Objects = ExportAr->Context.ObjectArray;
-		const auto It = Objects.find(Name);
-		if (It != Objects.end())
-			return ReadStructProperties(Ar, It->second);
+		if (auto Struct = ExportAr->Context.ObjectArray.FindStruct(Name))
+			return ReadStructProperties(Ar, std::move(Struct));
 	}
 	throw std::runtime_error("Missing struct mapping: " + Name);
 }
@@ -634,6 +629,8 @@ UPackagePtr FIoStoreToc::CreateZenPackage(FArchive& Ar, TSharedPtr<GContext> Con
 
 	FZenPackageData PackageData;
 	PackageData.ExportState = ExportState;
+	Context->ObjectArray.Link(Context->GlobalToc);
+	PackageData.ObjectArray = &Context->ObjectArray;
 	auto* ContainerHeader = Source ? &Source->GetContainer().Header : nullptr;
 	if (!ReadZenPackageHeader(PackageAr, PackageData.Header, ContainerHeader, Context->GPackageFileUEVersion))
 	{

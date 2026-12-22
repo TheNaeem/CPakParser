@@ -86,7 +86,7 @@ FDirectoryIndex Dataminer::Files()
 
 TMap<std::string, UObjectPtr> Dataminer::GetObjectArray()
 {
-	return Context->ObjectArray;
+	return Context->ObjectArray.GetObjects();
 }
 
 FPakDirectory Dataminer::GetDirectory(std::string InDirectory)

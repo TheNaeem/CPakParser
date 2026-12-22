@@ -16,12 +16,13 @@ public:
 		return NameEntries.size();
 	}
 
-	const std::string& GetName(FMappedName& MappedName) const
+	const std::string& GetName(const FMappedName& MappedName) const
 	{
+		static const std::string None;
 		auto Idx = MappedName.GetIndex();
 
 		if (Idx >= NameEntries.size())
-			return {};
+			return None;
 
 		return NameEntries[Idx];
 	}

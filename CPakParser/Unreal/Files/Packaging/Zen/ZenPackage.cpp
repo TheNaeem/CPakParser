@@ -15,81 +15,30 @@ import CPakParser.Zen.Data;
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::ExportBufferBegin.
 import CPakParser.Serialization.MemoryReader;
 
-template <typename T = UObject>
-TObjectPtr<T> CreateScriptObject(TSharedPtr<GContext> Context, FPackageObjectIndex& Index)
-{
-	auto ScriptObject = Context->GlobalToc.ScriptObjectByGlobalIdMap[Index];
-	auto Name = Context->GlobalToc.NameMap.GetName(ScriptObject.MappedName);
-
-	if (Context->ObjectArray.contains(Name))
-	{
-		auto Ret = Context->ObjectArray[Name];
-
-		if (!Ret->GetOuter() && !ScriptObject.OuterIndex.IsNull()) // if this class is from mappings it doesnt have an outer bc usmaps dont have outer data
-		{
-			Ret->SetOuter(CreateScriptObject<UObject>(Context, ScriptObject.OuterIndex));
-		}
-
-		return Ret;
-	}
-
-	auto Ret = std::make_shared<T>();
-	Ret->SetName(Name);
-
-	if (!ScriptObject.OuterIndex.IsNull())
-	{
-		Ret->SetOuter(CreateScriptObject<UObject>(Context, ScriptObject.OuterIndex));
-	}
-
-	Ret->SetFlags(UObject::Flags::RF_NeedLoad);
-
-	return Ret;
-}
-
-template <typename T>
-UObjectPtr UZenPackage::IndexToObject(FZenPackageHeaderData& Header, std::vector<FExportObject>& Exports, FPackageObjectIndex Index)
+// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FAsyncPackage2::EventDrivenIndexToObject.
+UObjectPtr UZenPackage::IndexToObject(const FZenPackageData& PackageData, FPackageObjectIndex Index)
 {
 	if (Index.IsNull())
 		return {};
 
 	if (Index.IsExport())
 	{
-		return Exports[Index.ToExport()].Object;
+		return PackageData.Exports[Index.ToExport()].Object;
 	}
 
-	if (Index.IsImport())
+	if (Index.IsScriptImport())
 	{
-		if (Index.IsScriptImport())
-		{
-			auto ContextLock = Context.lock();
+		return PackageData.ObjectArray->FindScriptObject(Index);
+	}
 
-			if (!ContextLock)
-				return nullptr;
-
-			auto Ret = CreateScriptObject<T>(ContextLock, Index);
-
-			if (!ContextLock->ObjectArray.contains(Ret->GetName()))
-				ContextLock->ObjectArray.insert_or_assign(Ret->GetName(), Ret); // TODO: refactor this to use weak ptr
-
-			return Ret;
-		}
-		else if (Index.IsPackageImport())
-		{
-			if (Index.GetImportedPackageIndex() >= Header.ImportedPackageIds.size())
-				return {};
-
-			auto PackageId = Header.ImportedPackageIds[Index.GetImportedPackageIndex()];
-
-			return UObjectPtr(std::make_shared<ULazyPackageObject>(PackageId));
-		}
+	const auto& PackageIds = PackageData.Header.ImportedPackageIds;
+	if (Index.IsPackageImport() && Index.GetImportedPackageIndex() < PackageIds.size())
+	{
+		return UObjectPtr(std::make_shared<ULazyPackageObject>(PackageIds[Index.GetImportedPackageIndex()]));
 	}
 
 	return {};
 }
-
-// TODO: Revisit explicit instantiation if callers outside this module need more object types.
-template UObjectPtr UZenPackage::IndexToObject<UObject>(
-	FZenPackageHeaderData&, std::vector<FExportObject>&, FPackageObjectIndex);
 
 void UZenPackage::ProcessExports(FZenPackageData& PackageData)
 {
@@ -152,7 +101,7 @@ void UZenPackage::CreateExport(FZenPackageData& PackageData, std::vector<FExport
 	UObjectPtr& Object = Exports[LocalExportIndex].Object;
 	auto& TemplateObject = Exports[LocalExportIndex].TemplateObject;
 
-	TemplateObject = IndexToObject(Header, Exports, Export.TemplateIndex);
+	TemplateObject = IndexToObject(PackageData, Export.TemplateIndex);
 
 	if (!TemplateObject)
 	{
@@ -160,24 +109,18 @@ void UZenPackage::CreateExport(FZenPackageData& PackageData, std::vector<FExport
 		return;
 	}
 
-	/*if (Context->ObjectArray.contains(ObjectName))
-	{
-		Object = Context->ObjectArray[ObjectName];
-		return;
-	}*/
-
 	Object->Name = ObjectName;
 
 	if (!Object->Class)
-		Object->Class = IndexToObject<UClass>(Header, Exports, Export.ClassIndex).As<UClass>();
+		Object->Class = IndexToObject(PackageData, Export.ClassIndex).As<UClass>();
 
 	if (!Object->Outer)
-		Object->Outer = Export.OuterIndex.IsNull() ? This() : IndexToObject(Header, Exports, Export.OuterIndex);
+		Object->Outer = Export.OuterIndex.IsNull() ? This() : IndexToObject(PackageData, Export.OuterIndex);
 
 	if (UStructPtr Struct = Object.As<UStruct>())
 	{
 		if (!Struct->GetSuper())
-			Struct->SetSuper(IndexToObject<UStruct>(Header, Exports, Export.SuperIndex).As<UStruct>());
+			Struct->SetSuper(IndexToObject(PackageData, Export.SuperIndex).As<UStruct>());
 	}
 
 	Object->ObjectFlags = UObject::Flags(Export.ObjectFlags | RF_NeedLoad | RF_NeedPostLoad | RF_NeedPostLoadSubobjects | RF_WasLoaded); // TODO; remove flags lol idk why i put this here

@@ -16,6 +16,8 @@
     <ClCompile Include="Unreal\Core\Globals\GameFileManager.cpp" />
     <ClCompile Include="Unreal\Core\Globals\GameFileManager.ixx" />
     <ClCompile Include="Unreal\Core\Globals\GlobalContext.ixx" />
+    <ClCompile Include="Unreal\Core\Globals\ObjectArray.cpp" />
+    <ClCompile Include="Unreal\Core\Globals\ObjectArray.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\GlobalTocData.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Toc\GlobalTocData.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Misc\IoStoreReader.cpp" />

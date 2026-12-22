@@ -9,7 +9,7 @@ export class FPropertyIterator
 public:
 
 	// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: FUnversionedStructSchema::Create.
-	__forceinline FPropertyIterator(UStructPtr InStruct)
+	__forceinline FPropertyIterator(UStruct* InStruct)
 		: Struct(InStruct), Link(InStruct->GetPropertyLink())
 	{
 		AdvanceToProperty();
@@ -57,13 +57,13 @@ private:
 	{
 		while (!Link && Struct)
 		{
-			Struct = Struct->GetSuper();
+			Struct = Struct->GetSuper().Get();
 			if (Struct)
 				Link = Struct->GetPropertyLink();
 		}
 	}
 
-	UStructPtr Struct;
+	UStruct* Struct = nullptr;
 	FProperty* Link = nullptr;
 	__int32 ArrayIndex = 0;
 };

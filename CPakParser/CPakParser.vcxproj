@@ -79,6 +79,8 @@
     <ClCompile Include="Unreal\Files\GameFilePath.ixx" />
     <ClCompile Include="Unreal\Core\Globals\GameFileManager.ixx" />
     <ClCompile Include="Unreal\Core\Globals\GlobalContext.ixx" />
+    <ClCompile Include="Unreal\Core\Globals\ObjectArray.cpp" />
+    <ClCompile Include="Unreal\Core\Globals\ObjectArray.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainer.cpp" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainer.ixx" />
     <ClCompile Include="Unreal\Files\IOStore\Container\IoContainerHeader.cpp" />

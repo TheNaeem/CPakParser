@@ -210,7 +210,7 @@ private:
 public:
 
 	void SetSuper(UStructPtr Val);
-	UStructPtr GetSuper();
+	const UStructPtr& GetSuper() const { return Super; } // By reference, since threads loading packages share one reference count
 
 	__forceinline FProperty* GetPropertyLink()
 	{
