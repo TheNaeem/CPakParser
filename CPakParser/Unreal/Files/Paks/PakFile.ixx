@@ -37,7 +37,7 @@ private:
 	bool LoadIndex(FArchive& Reader);
 	bool LoadIndexInternal(FArchive& Reader);
 	bool ReadIndex(FArchive& Reader, int64_t Offset, int64_t Size, const FIoEncryptionIV& IV, const FSHAHash& Hash, std::vector<uint8_t>& Data);
-	bool LoadFlatDirectoryIndex(std::vector<uint8_t>& Data);
+	bool LoadFlatDirectoryIndex(std::vector<uint8_t>& Data, FGameFileManager& GameFiles);
 	FPakEntry CreateEntry(FPakEntryLocation& Location);
 
 	std::string PakFilePath; // TODO: what do i need?
@@ -46,6 +46,7 @@ private:
 	std::string MountPoint;
 	std::vector<FPakEntry> Files;
 	std::vector<uint8_t> EncodedPakEntries;
+	std::vector<uint8_t> DirectoryIndexData; // Until MountDirectoryIndex
 	uint64_t PathHashSeed;
 	int32_t NumEntries;
 	int64_t CachedTotalSize;
@@ -76,11 +77,6 @@ public:
 		return bIsMounted;
 	}
 
-	__forceinline void SetIsMounted(bool Val)
-	{
-		bIsMounted = Val;
-	}
-
 	__forceinline FBorrowedArchive GetSharedReader()
 	{
 		return Readers.BorrowReader();
@@ -93,4 +89,5 @@ public:
 	}
 
 	std::vector<uint8_t> ReadEntry(struct FFileEntryInfo& Entry) override;
+	bool MountDirectoryIndex(FGameFileManager& GameFiles) override;
 };

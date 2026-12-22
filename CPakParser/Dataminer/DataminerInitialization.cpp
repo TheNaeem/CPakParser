@@ -3,8 +3,7 @@ module;
 #include "Core/Defines.h"
 #include "Misc/Multithreading/Lock.h"
 #include "parallel_hashmap/phmap.h"
-#include <filesystem>
-#include <future>
+#include <algorithm>
 
 // CPakParser module ownership. No Unreal equivalent.
 module CPakParser.Dataminer;
@@ -12,42 +11,37 @@ module CPakParser.Dataminer;
 import CPakParser.Logging;
 import CPakParser.Core.GlobalContext;
 
+// CPakParser reads archives through a file provider. No Unreal equivalent.
 Dataminer::Dataminer(const char* PaksFolderDir) :
-	PaksDirectory(PaksFolderDir),
-	Context(std::make_shared<GContext>())
+	Context(std::make_shared<GContext>()), PaksDirectory(PaksFolderDir)
 {
+	Context->Provider = std::make_shared<FLocalFileProvider>(PaksDirectory);
 }
 
+Dataminer::Dataminer(TSharedPtr<IFileProvider> Provider) :
+	Context(std::make_shared<GContext>())
+{
+	Context->Provider = std::move(Provider);
+}
+
+// CPakParser startup. No Unreal equivalent.
 bool Dataminer::Initialize()
 {
 	if (bIsInitialized) return true;
-
-	if (!std::filesystem::is_directory(PaksDirectory))
+	if (!Context->Provider || !Context->Provider->IsValid())
 	{
-		LogError("Invalid paks directory %s", PaksDirectory.c_str());
+		LogError("Invalid game file provider");
 		return false;
 	}
-
-	auto GlobalUTocPath = std::filesystem::path(PaksDirectory) /= "global.utoc";
-
-	std::future<void> GlobalMountTask;
-
-	if (std::filesystem::exists(GlobalUTocPath))
-	{
-		GlobalMountTask = std::async(std::launch::async, [this, &GlobalUTocPath]()
-			{
-				Log("Mounting global.utoc");
-
-				MountToc(GlobalUTocPath.string());
-			});
-	}
-
-	this->MountAllPakFiles();
-
-	if (GlobalMountTask.valid())
-		GlobalMountTask.get();
-
 	return bIsInitialized = true;
+}
+
+bool Dataminer::InitializeAndMount()
+{
+	if (!Initialize())
+		return false;
+	MountAllPakFiles();
+	return true;
 }
 
 bool Dataminer::SubmitKey(const char* AesKeyString, const char* GuidString)
@@ -78,11 +72,9 @@ bool Dataminer::SubmitKey(const char* AesKeyString, const char* GuidString)
 		for (const auto& Path : Paths)
 			PendingMounts.erase(Path);
 	}
+	std::sort(Paths.begin(), Paths.end()); // PendingMounts is unordered, but mount order decides overrides
 
-	bool bMounted = false;
-	for (const auto& Path : Paths)
-		bMounted |= Path.ends_with(".utoc") ? !!MountToc(Path) : MountPak(Path);
-	return bMounted;
+	return Paths.empty() || MountArchives(std::move(Paths)) != 0;
 }
 
 void Dataminer::SetVersionUE5(int Version)

@@ -17,5 +17,6 @@ export struct FGlobalTocData // inspired by the CUE4Parse IoGlobalData class. hu
 	FNameMap NameMap;
 	TMap<FPackageObjectIndex, FScriptObjectEntry> ScriptObjectByGlobalIdMap;
 
-	void Serialize(TSharedPtr<FIoStoreReader> Reader);
+	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: script object metadata.
+	bool Serialize(const TSharedPtr<FIoStoreReader>& Reader);
 };

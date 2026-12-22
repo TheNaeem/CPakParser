@@ -8,24 +8,20 @@ export import CPakParser.IOStore.ContainerHeader;
 import CPakParser.Encryption.AES;
 import CPakParser.IOStore.TocResource;
 import CPakParser.Core;
+import CPakParser.Files.Provider;
+import CPakParser.Serialization.BorrowedArchive;
 import <string>;
 import <vector>;
 
+// Runtime/PakFile/Internal/IoDispatcherFileBackendTypes.h: FFileIoStoreContainerFilePartition.
 export struct FFileIoStoreContainerFilePartition
 {
-	FFileIoStoreContainerFilePartition() = default;
-	FFileIoStoreContainerFilePartition(FFileIoStoreContainerFilePartition&&) = default;
-	FFileIoStoreContainerFilePartition(const FFileIoStoreContainerFilePartition&) = delete;
+	bool OpenContainer(std::string Path, const TSharedPtr<IFileProvider>& Provider);
+	bool Read(uint64_t Offset, uint64_t Length, uint8_t* OutBuffer);
 
-	FFileIoStoreContainerFilePartition& operator=(FFileIoStoreContainerFilePartition&&) = default;
-	FFileIoStoreContainerFilePartition& operator=(const FFileIoStoreContainerFilePartition&) = delete;
-
-	bool OpenContainer(const char* ContainerFilePath);
-
-	FUniqueAr Ar;
+	// Each concurrent read borrows its own reader, so one slow read never blocks the others.
+	TUniquePtr<FPakReaderCollection> Readers;
 	uint64_t FileSize = 0;
-	uint32_t ContainerFileIndex = 0;
-	std::string FilePath;
 };
 
 export struct FFileIoStoreContainerFile

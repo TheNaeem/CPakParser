@@ -49,7 +49,8 @@ public:
 		FileStream.read(static_cast<char*>(V), Length);
 	}
 
-	bool IsValid()
+	// Runtime/Core/Public/Serialization/Archive.h: FArchive::IsError.
+	bool IsValid() override
 	{
 		return !!FileStream;
 	}

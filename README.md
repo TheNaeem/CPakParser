@@ -15,7 +15,7 @@ Build the x64 solution with Visual Studio and its vcpkg component. The manifest 
 	Core.SetVersionUE5(1008);
 
 	auto MappingsTask = Core.LoadTypeMappingsAsync("C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Binaries\\Win64\\Mappings.usmap");
-	Core.Initialize();
+	Core.InitializeAndMount();
 	MappingsTask.wait();
 
 	FPakDirectory Outfits = Core.GetDirectory("../../../FortniteGame/Content/Athena/Items/Cosmetics/Characters/"); // TODO: resolve mount point in function
@@ -42,6 +42,8 @@ Build the x64 solution with Visual Studio and its vcpkg component. The manifest 
 
 	printf("[=] Fully loaded %d AthenaCosmeticItemDefinition packages in %.02f ms\n", i, (End - Start).count() / 1000000.);
 ```
+
+Call `Initialize()` and then `MountAllPakFiles()` separately to control when archives are mounted.
 
 Plans:
 * Make it usable

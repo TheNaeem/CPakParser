@@ -1,8 +1,8 @@
 #include "Core/Defines.h"
 
 import CPakParser.IOStore.TocResource;
+import CPakParser.Core;
 import CPakParser.Serialization.FileReader;
-import CPakParser.Serialization.MemoryReader;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.Hashing.ShaHash;
@@ -33,27 +33,25 @@ bool FIoStoreTocHeader::IsEncrypted() const
 	return EnumHasAnyFlags(ContainerFlags, EIoContainerFlags::Encrypted);
 }
 
-FIoStoreTocResource::FIoStoreTocResource(std::string TocFilePath, EIoStoreTocReadOptions ReadOptions)
+FIoStoreTocResource::FIoStoreTocResource(std::string Path, EIoStoreTocReadOptions ReadOptions)
+	: TocPath(std::move(Path))
 {
-	this->TocPath = TocFilePath;
+	FFileReader Reader(TocPath.c_str());
+	if (ReadHeader(Reader)) ReadTables(Reader, ReadOptions);
+}
 
-	auto TocFileReader = FFileReader(TocFilePath.c_str());
-
-	if (!TocFileReader.IsValid())
-	{
-		LogError("Failed to open IoStore TOC file %s", TocFilePath.c_str());
-		return;
-	}
-
-	TocFileReader.Serialize(&Header, sizeof(FIoStoreTocHeader));
-
-	if (!TocFileReader.IsValid() || !Header.CheckMagic())
-	{
-		LogError("Could not read TOC file magic %s", TocFilePath.c_str());
-		return;
-	}
-
+// Runtime/Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::Read.
+bool FIoStoreTocResource::ReadHeader(FArchive& Reader)
+{
 	static_assert(sizeof(FIoStoreTocHeader) == 144);
+	Reader.Serialize(&Header, sizeof(Header));
+	return Reader.IsValid() && Header.CheckMagic();
+}
+
+// Runtime/Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::Read.
+void FIoStoreTocResource::ReadTables(FArchive& TocFileReader, EIoStoreTocReadOptions ReadOptions)
+{
+	const auto& TocFilePath = TocPath;
 	// No Unreal equivalent. Try the known layout even when the TOC version is unknown.
 	if (Header.Version < static_cast<uint8_t>(EIoStoreTocVersion::Initial) || Header.Version > static_cast<uint8_t>(EIoStoreTocVersion::Latest))
 	{
@@ -114,17 +112,6 @@ FIoStoreTocResource::FIoStoreTocResource(std::string TocFilePath, EIoStoreTocRea
 	const bool bReadDirectoryIndex = EnumHasAnyFlags(ReadOptions, EIoStoreTocReadOptions::ReadDirectoryIndex);
 	const uint64_t TocSizeWithDirectory = TocFileSize - sizeof(Header) - TocTailSize;
 	const uint64_t TocSizeWithoutDirectory = TocSizeWithDirectory - Header.DirectoryIndexSize;
-	const uint64_t TocSize = bReadDirectoryIndex ? TocSizeWithDirectory : TocSizeWithoutDirectory;
-
-	auto TocBuffer = std::make_unique<uint8_t[]>(TocSize);
-	TocFileReader.Serialize(TocBuffer.get(), TocSize);
-	if (!TocFileReader.IsValid())
-	{
-		LogError("Failed to read IoStore TOC file %s", TocFilePath.c_str());
-		return;
-	}
-
-	auto TocMemReader = FMemoryReader(TocBuffer.get(), TocSize);
 
 	uint32_t PerfectHashSeedsCount = 0;
 	uint32_t ChunksWithoutPerfectHashCount = 0;
@@ -141,9 +128,10 @@ FIoStoreTocResource::FIoStoreTocResource(std::string TocFilePath, EIoStoreTocRea
 
 	const auto NamesSize = uint64_t(Header.CompressionMethodNameCount) * Header.CompressionMethodNameLength;
 	// Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::Read
+	const auto PerfectHashSize = (uint64_t(PerfectHashSeedsCount) + ChunksWithoutPerfectHashCount) * sizeof(int32_t);
 	const auto TablesSize = (bTocSectionsLayout ? Header.ChunkIdsSize : ChunkIdsSize)
 		+ uint64_t(Header.TocEntryCount) * sizeof(FIoOffsetAndLength)
-		+ (uint64_t(PerfectHashSeedsCount) + ChunksWithoutPerfectHashCount) * sizeof(int32_t)
+		+ PerfectHashSize
 		+ uint64_t(Header.TocCompressedBlockEntryCount) * sizeof(FIoStoreTocCompressedBlockEntry)
 		+ (uint64_t(Header.EncryptionIVCount) + (bEncryptedTocSections ? 2 : 0)) * sizeof(FIoEncryptionIV);
 	if (TablesSize > TocSizeWithoutDirectory || NamesSize > TocSizeWithoutDirectory - TablesSize
@@ -159,86 +147,69 @@ FIoStoreTocResource::FIoStoreTocResource(std::string TocFilePath, EIoStoreTocRea
 	if (bEncryptedTocSections)
 	{
 		EncryptedChunkIds.resize(Header.ChunkIdsSize);
-		TocMemReader.Serialize(EncryptedChunkIds.data(), EncryptedChunkIds.size());
+		TocFileReader.Serialize(EncryptedChunkIds.data(), EncryptedChunkIds.size());
 	}
 	else
 	{
-		TocMemReader.BulkSerializeArray(ChunkIds, Header.TocEntryCount);
+		TocFileReader.BulkSerializeArray(ChunkIds, Header.TocEntryCount);
 	}
-	TocMemReader.BulkSerializeArray(ChunkOffsetLengths, Header.TocEntryCount);
+	TocFileReader.BulkSerializeArray(ChunkOffsetLengths, Header.TocEntryCount);
 
-	if (PerfectHashSeedsCount)
-	{
-		TocMemReader.BulkSerializeArray(ChunkPerfectHashSeeds, PerfectHashSeedsCount);
-	}
+	if (!TocFileReader.IsValid())
+		return;
+	TocFileReader.SeekCur(PerfectHashSize); // FIoStoreToc builds its own chunk lookup
 
-	if (ChunksWithoutPerfectHashCount)
-	{
-		TocMemReader.BulkSerializeArray(ChunkIndicesWithoutPerfectHash, ChunksWithoutPerfectHashCount);
-	}
-
-	TocMemReader.BulkSerializeArray(CompressionBlocks, Header.TocCompressedBlockEntryCount);
-	TocMemReader.BulkSerializeArray(EncryptionIVs, Header.EncryptionIVCount);
+	TocFileReader.BulkSerializeArray(CompressionBlocks, Header.TocCompressedBlockEntryCount);
+	TocFileReader.BulkSerializeArray(EncryptionIVs, Header.EncryptionIVCount);
 
 	// Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::Read
 	if (bEncryptedTocSections)
 	{
-		TocMemReader.Serialize(&TocRuntimeIV.emplace(), sizeof(FIoEncryptionIV));
-		TocMemReader.SeekCur(sizeof(FIoEncryptionIV)); // Tooling IV
+		TocFileReader.Serialize(&TocRuntimeIV.emplace(), sizeof(FIoEncryptionIV));
+		if (!TocFileReader.IsValid()) return;
+		TocFileReader.SeekCur(sizeof(FIoEncryptionIV)); // Tooling IV
 	}
 
+	if (!TocFileReader.IsValid()) return;
+	std::vector<char> Names(NamesSize);
+	if (NamesSize) TocFileReader.Serialize(Names.data(), NamesSize);
+	if (!TocFileReader.IsValid()) return;
 	CompressionMethods.reserve(Header.CompressionMethodNameCount + 1);
-	CompressionMethods.push_back({});
-
-	for (uint32_t CompressonNameIndex = 0; CompressonNameIndex < Header.CompressionMethodNameCount; CompressonNameIndex++)
+	CompressionMethods.emplace_back();
+	for (size_t Offset = 0; Offset < NamesSize; Offset += Header.CompressionMethodNameLength)
 	{
-		auto Name = reinterpret_cast<const char*>(TocMemReader.GetBufferCur()) + uint64_t(CompressonNameIndex) * Header.CompressionMethodNameLength;
-		auto End = static_cast<const char*>(memchr(Name, 0, Header.CompressionMethodNameLength));
-		if (!End)
-			return;
+		const auto* Name = Names.data() + Offset;
+		const auto* End = static_cast<const char*>(memchr(Name, 0, Header.CompressionMethodNameLength));
+		if (!End) return;
 		CompressionMethods.emplace_back(Name, End);
 	}
 
-	TocMemReader.SeekCur(NamesSize);
-
-	bool bIsSigned = EnumHasAnyFlags(Header.ContainerFlags, EIoContainerFlags::Signed);
-	if (bIsSigned)
+	// Signatures and patch flags are skipped, so a remote provider never fetches them.
+	uint64_t DirectoryIndexOffset = TablesSize + NamesSize;
+	if (EnumHasAnyFlags(Header.ContainerFlags, EIoContainerFlags::Signed))
 	{
-		if (TocSizeWithoutDirectory - TocMemReader.Tell() < sizeof(uint32_t))
-			return;
+		if (TocSizeWithoutDirectory - DirectoryIndexOffset < sizeof(uint32_t)) return;
 		uint32_t HashSize = 0;
-		TocMemReader << HashSize;
-
-		// Core/Private/IO/IoStore.cpp: FIoStoreTocResourceView::Read
-		TocMemReader.SeekCur(uint64_t(HashSize) * (bEncryptedTocSections ? 3 : 2)
-			+ sizeof(FSHAHash) * Header.TocCompressedBlockEntryCount);
-
-		//TODO: get chunk block signatures
+		TocFileReader << HashSize;
+		if (!TocFileReader.IsValid()) return;
+		DirectoryIndexOffset += sizeof(HashSize) + uint64_t(HashSize) * (bEncryptedTocSections ? 3 : 2)
+			+ sizeof(FSHAHash) * uint64_t(Header.TocCompressedBlockEntryCount);
 	}
-
-	if (Header.Version >= static_cast<uint8_t>(EIoStoreTocVersion::TocPatchFlags) &&
-		EnumHasAnyFlags(Header.ContainerFlags, EIoContainerFlags::Patch))
-	{
-		TocMemReader.SeekCur(Header.TocEntryCount); // One patch flag byte per chunk
-	}
-
-	const uint64_t DirectoryIndexOffset = TocMemReader.Tell();
+	if (Header.Version >= static_cast<uint8_t>(EIoStoreTocVersion::TocPatchFlags)
+		&& EnumHasAnyFlags(Header.ContainerFlags, EIoContainerFlags::Patch))
+		DirectoryIndexOffset += Header.TocEntryCount;
 	if (DirectoryIndexOffset > TocSizeWithoutDirectory)
 	{
 		LogError("IoStore TOC directory offset exceeds the available data: %s", TocFilePath.c_str());
 		return;
 	}
 
-	if (bReadDirectoryIndex && bIndexed && Header.DirectoryIndexSize > 0)
+	if (bReadDirectoryIndex && bIndexed && Header.DirectoryIndexSize)
 	{
-		auto Buf = TocMemReader.GetBufferCur();
-
-		this->DirectoryIndexBuffer = std::vector<uint8_t>(Buf, Buf + Header.DirectoryIndexSize);
-	}
-
-	if (EnumHasAnyFlags(ReadOptions, EIoStoreTocReadOptions::ReadTocMeta))
-	{
-		TocFileReader.Seek(sizeof(Header) + DirectoryIndexOffset + Header.DirectoryIndexSize + TocTailSize);
+		TocFileReader.Seek(sizeof(Header) + DirectoryIndexOffset);
+		DirectoryIndexBuffer.resize(Header.DirectoryIndexSize);
+		TocFileReader.Serialize(DirectoryIndexBuffer.data(), DirectoryIndexBuffer.size());
+		if (!TocFileReader.IsValid()) return;
 	}
 
 	if (Header.Version < static_cast<uint8_t>(EIoStoreTocVersion::PartitionSize))

@@ -4,6 +4,7 @@ module;
 #include "GameFileManagerConfig.h"
 #include "parallel_hashmap/phmap.h"
 #include <optional>
+#include <shared_mutex>
 #include <string>
 
 // CPakParser module ownership. No Unreal equivalent.
@@ -43,7 +44,7 @@ void FGameFileManager::RegisterIoStoreReader(const TSharedPtr<FIoStoreReader>& R
 // Runtime/Core/Private/IO/IoDispatcher.cpp: chunk lookup across mounted backends.
 TSharedPtr<FIoStoreReader> FGameFileManager::FindIoStoreChunk(FIoChunkId& Chunk, FIoOffsetAndLength& Range, const FIoStoreReader* Skip)
 {
-	std::lock_guard Lock(IoStoreReadersLock);
+	std::shared_lock Lock(IoStoreReadersLock);
 	for (auto It = IoStoreReaders.rbegin(); It != IoStoreReaders.rend(); ++It)
 	{
 		auto Reader = It->lock();
@@ -65,11 +66,7 @@ FFileEntryInfo FGameFileManager::FindFile(FGameFilePath& Path)
 
 FPakDirectory FGameFileManager::GetDirectory(std::string& Directory)
 {
-#if HASH_DIRECTORY_INDEX
-	return FileLibrary[QUICK_STR_HASH(Directory)];
-#else
-	return FileLibrary[Directory];
-#endif
+	return TryGetDirectory(Directory).value_or(FPakDirectory()); // operator[] would add missing directories
 }
 
 bool FGameFileManager::DirectoryExists(std::string& Dir)
@@ -89,10 +86,9 @@ std::optional<FPakDirectory> FGameFileManager::TryGetDirectory(std::string& Dir)
 	auto& Directory = Dir;
 #endif
 
-	if (FileLibrary.contains(Directory))
-	{
-		return FileLibrary[Directory];
-	}
+	// CPakParser returns a snapshot only when the directory exists. No Unreal equivalent.
+	if (auto It = FileLibrary.find(Directory); It != FileLibrary.end())
+		return It->second;
 
 	return std::nullopt;
 }
@@ -130,16 +126,12 @@ FFileEntryInfo FGameFileManager::FindFile(std::string& InDirectory, std::string&
 	auto& FileName = InFileName;
 #endif
 
-	if (!FileLibrary.contains(Directory))
-		return FFileEntryInfo();
-
-	auto Dir = FileLibrary[Directory];
-
-	if (!Dir.contains(FileName))
-		return FFileEntryInfo();
-
-	return Dir[FileName];
-
+	// CPakParser looks up a single file without copying the directory. No Unreal equivalent.
+	const auto Dir = FileLibrary.find(Directory);
+	if (Dir == FileLibrary.end())
+		return {};
+	const auto File = Dir->second.find(FileName);
+	return File == Dir->second.end() ? FFileEntryInfo{} : File->second;
 }
 
 void FGameFileManager::SerializePakIndexes(FArchive& Ar, std::string& MountPoint, TSharedPtr<IDiskFile> AssociatedPak)
@@ -217,18 +209,21 @@ void FGameFileManager::SerializePakIndexes(FArchive& Ar, std::string& MountPoint
 	}
 }
 
-#if HASH_DIRECTORY_INDEX
-void FGameFileManager::AddFile(std::string& InFileDir, std::string& InFileName, FFileEntryInfo EntryInfo)
+// CPakParser returns a reference that is valid until the next directory is added. No Unreal equivalent.
+FPakDirectory& FGameFileManager::AddDirectory(std::string& Directory)
 {
-	auto FileDir = QUICK_STR_HASH(InFileDir);
-
-	if (!FileLibrary.contains(FileDir))
-	{
-		FileLibrary.insert_or_assign(FileDir, FPakDirectory());
-	}
-
-	auto FileName = QUICK_STR_HASH(InFileName);
-
-	FileLibrary[FileDir].insert_or_assign(FileName, EntryInfo);
-}
+#if HASH_DIRECTORY_INDEX
+	return FileLibrary[QUICK_STR_HASH(Directory)];
+#else
+	return FileLibrary[Directory];
 #endif
+}
+
+void FGameFileManager::AddFile(FPakDirectory& Directory, std::string& FileName, FFileEntryInfo EntryInfo)
+{
+#if HASH_DIRECTORY_INDEX
+	Directory.insert_or_assign(QUICK_STR_HASH(FileName), EntryInfo);
+#else
+	Directory.insert_or_assign(FileName, EntryInfo);
+#endif
+}

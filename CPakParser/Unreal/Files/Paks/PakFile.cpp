@@ -175,14 +175,15 @@ std::vector<uint8_t> FPakFile::ReadEntry(FFileEntryInfo& EntryInfo)
 
 	if (Entry.IsEncrypted())
 	{
-		PakReader = std::make_unique<FPakReader<FPakSimpleEncryption>>(shared_from_this(), Entry, Context->EncryptionKeyManager);
+		PakReader = std::make_unique<FPakReader<FPakSimpleEncryption>>(shared_from_this(), std::move(Entry), Context->EncryptionKeyManager);
 	}
-	else PakReader = std::make_unique<FPakReader<>>(shared_from_this(), Entry, Context->EncryptionKeyManager);
+	else PakReader = std::make_unique<FPakReader<>>(shared_from_this(), std::move(Entry), Context->EncryptionKeyManager);
 
 	auto Size = PakReader->TotalSize();
 
 	std::vector<uint8_t> Buffer(Size);
 	PakReader->Serialize(Buffer.data(), Size);
+	if (!PakReader->IsValid()) return {};
 
 	return Buffer;
 }
@@ -195,7 +196,7 @@ bool FPakFile::ReadIndex(FArchive& Reader, int64_t Offset, int64_t Size, const F
 	Reader.Seek(Offset);
 	Data.resize(Size);
 	Reader.Serialize(Data.data(), Size);
-	if (Reader.Tell() != Offset + Size)
+	if (!Reader.IsValid() || Reader.Tell() != Offset + Size)
 		return false;
 
 	if (Info.bEncryptedIndex)
@@ -268,47 +269,48 @@ bool FPakFile::LoadIndexInternal(FArchive& Reader)
 			Ar.Serialize(Entry.EncryptionIV.Bytes, sizeof(Entry.EncryptionIV.Bytes));
 	}
 
-	std::vector<uint8_t> DirectoryData;
+	// CPakParser keeps the decrypted directory bytes until the pak's turn to mount. No Unreal equivalent.
 	if (FullIndex.Offset != INDEX_NONE)
-	{
-		if (!ReadIndex(Reader, FullIndex.Offset, FullIndex.Size, Info.FullDirectoryIndexIV, FullIndex.Hash, DirectoryData))
-			return false;
-		if (Info.Version >= FPakInfo::PakFile_Version_SortedDirectoryIndex)
-			bHasFullDirectoryIndex = LoadFlatDirectoryIndex(DirectoryData);
-		else
-		{
-			FMemoryReader DirectoryReader(DirectoryData);
-			Context->FilesManager.SerializePakIndexes(DirectoryReader, MountPoint, shared_from_this());
-			bHasFullDirectoryIndex = true;
-		}
-		return bHasFullDirectoryIndex;
-	}
-
-	if (PathIndex.Offset == INDEX_NONE)
-		return NumEntries == 0;
-
-	if (!ReadIndex(Reader, PathIndex.Offset, PathIndex.Size, Info.PathHashIndexIV, PathIndex.Hash, DirectoryData))
-		return false;
-
-	FMemoryReader PathReader(DirectoryData);
-	int32_t HashCount = 0;
-	PathReader << HashCount;
-	const auto HashBytes = int64_t(HashCount) * (sizeof(uint64_t) + sizeof(int32_t));
-	if (HashCount < 0 || !PathReader.CanRead(HashBytes + sizeof(int32_t)))
-		return false;
-	PathReader.SeekCur(HashBytes);
-	Context->FilesManager.SerializePakIndexes(PathReader, MountPoint, shared_from_this());
-	bHasPathHashIndex = true;
-	return true;
+		return bHasFullDirectoryIndex = ReadIndex(Reader, FullIndex.Offset, FullIndex.Size, Info.FullDirectoryIndexIV, FullIndex.Hash, DirectoryIndexData);
+	if (PathIndex.Offset != INDEX_NONE)
+		return bHasPathHashIndex = ReadIndex(Reader, PathIndex.Offset, PathIndex.Size, Info.PathHashIndexIV, PathIndex.Hash, DirectoryIndexData);
+	return NumEntries == 0;
 }
 
-bool FPakFile::LoadFlatDirectoryIndex(std::vector<uint8_t>& Data)
+// Runtime/PakFile/Private/PakFile.cpp: FPakFile::LoadIndexInternal.
+bool FPakFile::MountDirectoryIndex(FGameFileManager& GameFiles)
+{
+	auto Data = std::move(DirectoryIndexData);
+	if (bHasFullDirectoryIndex && Info.Version >= FPakInfo::PakFile_Version_SortedDirectoryIndex)
+		return bIsMounted = LoadFlatDirectoryIndex(Data, GameFiles);
+
+	FMemoryReader Ar(Data);
+	if (bHasPathHashIndex)
+	{
+		int32_t HashCount = 0;
+		if (!Ar.CanRead(sizeof(HashCount)))
+			return false;
+		Ar << HashCount;
+		const auto HashBytes = int64_t(HashCount) * (sizeof(uint64_t) + sizeof(int32_t));
+		if (HashCount < 0 || !Ar.CanRead(HashBytes + sizeof(int32_t)))
+			return false;
+		Ar.SeekCur(HashBytes);
+	}
+	if (bHasFullDirectoryIndex || bHasPathHashIndex)
+		GameFiles.SerializePakIndexes(Ar, MountPoint, shared_from_this());
+	return bIsMounted = true;
+}
+
+// Runtime/PakFile/Private/PakFile.cpp: FPakFlatDirectoryIndex.
+bool FPakFile::LoadFlatDirectoryIndex(std::vector<uint8_t>& Data, FGameFileManager& GameFiles)
 {
 	FMemoryReader Ar(Data);
 	int32_t Magic = 0, NumDirs = 0, NumFiles = 0, Restart = 0, DirBytes = 0, FileBytes = 0, NumHashes = 0;
-	if (!Ar.CanRead(7 * sizeof(int32_t)))
+	// Runtime/PakFile/Private/PakFile.cpp: FPakFlatDirectoryIndex::Construct aligns the hash table to 8 bytes.
+	if (!Ar.CanRead(8 * sizeof(int32_t)))
 		return false;
 	Ar << Magic << NumDirs << NumFiles << Restart << DirBytes << FileBytes << NumHashes;
+	Ar.SeekCur<int32_t>();
 	if (Magic != 0x50464451 || NumDirs < 0 || NumFiles < 0 || Restart <= 0 || DirBytes < 0 || FileBytes < 0 || NumHashes < 0)
 		return false;
 
@@ -346,9 +348,12 @@ bool FPakFile::LoadFlatDirectoryIndex(std::vector<uint8_t>& Data)
 		Paths.push_back(MountPoint + Path);
 	}
 
-	Context->FilesManager.Reserve(NumFiles);
+	GameFiles.Reserve(NumDirs);
 	for (int32_t Dir = 0; Dir < NumDirs; ++Dir)
 	{
+		if (DirFileStarts[Dir] == DirFileStarts[Dir + 1])
+			continue;
+		auto& Directory = GameFiles.AddDirectory(Paths[Dir]);
 		for (int32_t File = DirFileStarts[Dir]; File < DirFileStarts[Dir + 1]; ++File)
 		{
 			const auto Location = Locations[File];
@@ -358,7 +363,7 @@ bool FPakFile::LoadFlatDirectoryIndex(std::vector<uint8_t>& Data)
 			FFileEntryInfo Info(Location);
 			Info.SetOwningFile(this);
 			std::string Name(FileNames + FileNameOffsets[File], FileNameOffsets[File + 1] - FileNameOffsets[File]);
-			Context->FilesManager.AddFile(Paths[Dir], Name, Info);
+			GameFiles.AddFile(Directory, Name, Info);
 		}
 	}
 	return true;
@@ -395,7 +400,7 @@ FPakFile::FPakFile(std::string FilePath, TSharedPtr<GContext> InContext)
 	, UnderlyingCacheTrimDisabled(false)
 	, bIsMounted(false)
 	, Context(InContext)
-	, Readers(FilePath)
+	, Readers(std::move(FilePath), InContext->Provider)
 {
 }
 
@@ -422,6 +427,7 @@ bool FPakFile::Initialize(bool bLoadIndex)
 		Reader->Seek(InfoPos);
 
 		Info.Serialize(Reader.GetArchive(), CompatibleVersion);
+		if (!Reader->IsValid()) return false;
 
 		if (Info.Magic == FPakInfo::PakFile_Magic)
 		{

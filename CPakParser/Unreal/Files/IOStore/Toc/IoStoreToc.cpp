@@ -312,6 +312,13 @@ void FIoStoreToc::SetReader(TSharedPtr<class FIoStoreReader> InReader)
 	Reader = InReader;
 }
 
+// Runtime/PakFile/Private/IoDispatcherFileBackend.cpp: FFileIoStore::Mount.
+bool FIoStoreToc::MountDirectoryIndex(FGameFileManager& GameFiles)
+{
+	Reader->MountDirectoryIndex(GameFiles);
+	return true;
+}
+
 // Runtime/Core/Private/IO/IoStore.cpp: FIoStoreTocResource::GetTocEntryIndex.
 int32_t FIoStoreToc::GetTocEntryIndex(struct FIoChunkId& ChunkId)
 {

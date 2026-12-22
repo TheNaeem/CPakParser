@@ -13,6 +13,7 @@ import CPakParser.IOStore.DirectoryIndex;
 import CPakParser.IOStore.OffsetAndLength;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.Map;
+import CPakParser.Files.Provider;
 
 export class FIoStoreReader : public std::enable_shared_from_this<FIoStoreReader>
 {
@@ -20,7 +21,7 @@ public:
 
 	FIoStoreReader(TSharedPtr<FIoStoreToc> InToc);
 
-	bool Initialize(const FAESKey& Key, bool bAllowMissingHeader = false);
+	bool Initialize(const TSharedPtr<IFileProvider>& Provider, const FAESKey& Key, bool bAllowMissingHeader = false);
 	void MountDirectoryIndex(FGameFileManager& GameFiles);
 
 	TUniquePtr<uint8_t[]> Read(FIoChunkId ChunkId);
@@ -29,7 +30,8 @@ public:
 	
 	inline TUniquePtr<uint8_t[]> Read(uint64_t Offset, uint64_t Length)
 	{
-		auto Ret = std::make_unique<uint8_t[]>(Length);
+		// Read fills the whole buffer or fails. No Unreal equivalent.
+		auto Ret = std::make_unique_for_overwrite<uint8_t[]>(Length);
 		if (!Read(Offset, Length, Ret.get()))
 			return nullptr;
 
@@ -56,10 +58,8 @@ public:
 private:
 
 	bool ReadContainerHeader(bool bAllowMissing);
-	bool ReadPartition(uint32_t PartitionIndex, uint64_t Offset, uint64_t Length, uint8_t* OutBuffer);
 
 	FIoDirectoryIndexResource DirectoryIndex;
 	FFileIoStoreContainerFile Container;
 	TWeakPtr<FIoStoreToc> Toc;
-	std::mutex Lock;
 };

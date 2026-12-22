@@ -2,11 +2,11 @@ export module CPakParser.Serialization.BorrowedArchive;
 
 import <vector>;
 import "Misc/Multithreading/Lock.h";
-// CPakParser module ownership. No Unreal equivalent.
-import CPakParser.Core.GlobalContext;
 export import CPakParser.Core;
+import CPakParser.Files.Provider;
+import <memory>;
 
-export class FBorrowedArchive final // TODO: how to implement this across Tocs and Paks
+export class FBorrowedArchive final
 {
 	friend class FPakReaderCollection;
 
@@ -29,16 +29,17 @@ public:
 	FArchive& GetArchive();
 };
 
+// Runtime/PakFile/Public/IPlatformFilePak.h: FPakFile::Readers. Shared by pak files and IoStore partitions.
 export class FPakReaderCollection
 {
 public:
 
-	FPakReaderCollection(std::string InPakFilePath);
+	FPakReaderCollection(std::string InPakFilePath, std::shared_ptr<IFileProvider> InProvider);
 	~FPakReaderCollection();
 
 private:
 
-	int32_t CurrentlyUsedReaders = 0;
+	std::shared_ptr<IFileProvider> Provider;
 	std::vector<FArchive*> Readers;
 	std::mutex CriticalSection;
 	std::string PakFilePath;

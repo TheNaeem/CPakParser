@@ -1,7 +1,6 @@
 module;
 
 #include "Core/Defines.h"
-#include "Misc/Multithreading/Lock.h"
 #include "parallel_hashmap/phmap.h"
 #include <utility>
 
@@ -12,10 +11,11 @@ import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.Container;
 import CPakParser.IOStore.DirectoryIndex;
 import CPakParser.IOStore.OffsetAndLength;
-import CPakParser.Serialization.FileReader;
+import CPakParser.Files.Provider;
 import CPakParser.Serialization.MemoryReader;
 import CPakParser.Compression.Oodle;
 import CPakParser.IOStore.TocResource;
+import CPakParser.IOStore.TocCompressedBlock;
 import CPakParser.Encryption.AES;
 import CPakParser.Logging;
 
@@ -55,96 +55,132 @@ TUniquePtr<uint8_t[]> FIoStoreReader::Read(FIoChunkId ChunkId)
 	return OffsetAndLength.IsValid() ? Read(OffsetAndLength) : nullptr;
 }
 
+// Runtime/PakFile/Private/IoDispatcherFileBackend.cpp: FFileIoStore::ReadBlocks and FFileIoStore::ScatterBlock.
 bool FIoStoreReader::Read(uint64_t Offset, uint64_t Length, uint8_t* OutBuffer)
 {
-	auto& TocResource = *Container.TocResource;
+	const auto& TocResource = *Container.TocResource;
 	const auto& Header = TocResource.Header;
-	const auto BlockSize = Header.CompressionBlockSize;
+	const auto& Blocks = TocResource.CompressionBlocks;
+	const uint64_t BlockSize = Header.CompressionBlockSize;
 	if (Length == 0)
 		return true;
-	if (Offset > MAX_uint64 - Length || (Offset + Length - 1) / BlockSize >= TocResource.CompressionBlocks.size())
+	if (Offset > MAX_uint64 - Length || (Offset + Length - 1) / BlockSize >= Blocks.size())
 		return false;
 
-	std::vector<uint8_t> Compressed;
-	std::vector<uint8_t> Decompressed;
 	const bool bEncrypted = Header.IsEncrypted();
-	for (auto BlockIndex = Offset / BlockSize; Length; ++BlockIndex)
+	const auto LastBlock = (Offset + Length - 1) / BlockSize;
+	const auto GetStoredSize = [bEncrypted](const FIoStoreTocCompressedBlockEntry& Block) -> uint64_t
 	{
-		auto& Block = TocResource.CompressionBlocks[BlockIndex];
-		const auto MethodIndex = Block.GetCompressionMethodIndex();
-		const auto CompressedSize = Block.GetCompressedSize();
-		const auto UncompressedSize = Block.GetUncompressedSize();
-		const auto OffsetInBlock = Offset % BlockSize;
-		if (MethodIndex >= TocResource.CompressionMethods.size() || OffsetInBlock >= UncompressedSize || UncompressedSize > BlockSize)
-			return false;
+		return bEncrypted ? Align(Block.GetCompressedSize(), FAESKey::AESBlockSize) : Block.GetCompressedSize();
+	};
+	const auto IsRaw = [bEncrypted](const FIoStoreTocCompressedBlockEntry& Block)
+	{
+		return !bEncrypted && !Block.GetCompressionMethodIndex();
+	};
 
-		const auto CopySize = std::min(Length, UncompressedSize - OffsetInBlock);
-		if (CopySize < Length && UncompressedSize != BlockSize)
+	TUniquePtr<uint8_t[]> Stored;
+	TUniquePtr<uint8_t[]> Decompressed;
+	uint64_t StoredCapacity = 0;
+	for (auto BlockIndex = Offset / BlockSize; BlockIndex <= LastBlock;)
+	{
+		const auto RunStart = Blocks[BlockIndex].GetOffset();
+		const auto PartitionOffset = RunStart % Header.PartitionSize;
+		const auto PartitionIndex = RunStart / Header.PartitionSize;
+		if (PartitionIndex >= Container.Partitions.size())
 			return false;
+		auto& Partition = Container.Partitions[PartitionIndex];
 
-		const auto RawSize = bEncrypted ? Align(CompressedSize, FAESKey::AESBlockSize) : CompressedSize;
-		const auto PartitionIndex = Block.GetOffset() / Header.PartitionSize;
-		const auto PartitionOffset = Block.GetOffset() % Header.PartitionSize;
-		if (PartitionIndex >= Container.Partitions.size() || RawSize == 0)
-			return false;
-
-		if (!MethodIndex && CompressedSize != UncompressedSize)
-			return false;
-		if (!MethodIndex && !bEncrypted)
+		// A chunk's blocks are normally stored back to back. Fetching them as one run saves a read per block,
+		// and lets a manifest-backed partition download the BuildPatch chunks under the run in parallel.
+		constexpr uint64_t MaxRunSize = 8 << 20;
+		const bool bRawRun = IsRaw(Blocks[BlockIndex]);
+		auto RunSize = GetStoredSize(Blocks[BlockIndex]);
+		auto RunEnd = BlockIndex + 1;
+		for (; RunEnd <= LastBlock; ++RunEnd)
 		{
-			if (!ReadPartition(uint32_t(PartitionIndex), PartitionOffset + OffsetInBlock, CopySize, OutBuffer))
+			if (Blocks[RunEnd - 1].GetUncompressedSize() != BlockSize) // Only a chunk's last block can be short
 				return false;
+			const auto& Next = Blocks[RunEnd];
+			const auto NextStart = Align(RunSize, FAESKey::AESBlockSize);
+			const auto NextEnd = NextStart + GetStoredSize(Next);
+			if (IsRaw(Next) != bRawRun || Next.GetOffset() != RunStart + NextStart || PartitionOffset + NextEnd > Header.PartitionSize
+				|| (bRawRun ? NextStart != RunSize : NextEnd > MaxRunSize))
+				break;
+			RunSize = NextEnd;
 		}
-		else
+
+		// Uncompressed blocks go straight into the caller's buffer.
+		if (bRawRun)
 		{
-			Compressed.resize(RawSize);
-			if (!ReadPartition(uint32_t(PartitionIndex), PartitionOffset, RawSize, Compressed.data()))
+			for (; BlockIndex < RunEnd; ++BlockIndex)
+				if (Blocks[BlockIndex].GetCompressedSize() != Blocks[BlockIndex].GetUncompressedSize())
+					return false;
+
+			const auto OffsetInBlock = Offset % BlockSize;
+			if (OffsetInBlock >= RunSize)
 				return false;
+			const auto CopySize = std::min(Length, RunSize - OffsetInBlock);
+			if (!Partition.Read(PartitionOffset + OffsetInBlock, CopySize, OutBuffer))
+				return false;
+			Length -= CopySize;
+			Offset += CopySize;
+			OutBuffer += CopySize;
+			continue;
+		}
+
+		if (StoredCapacity < RunSize)
+		{
+			Stored = std::make_unique_for_overwrite<uint8_t[]>(RunSize);
+			StoredCapacity = RunSize;
+		}
+		if (!Partition.Read(PartitionOffset, RunSize, Stored.get()))
+			return false;
+
+		for (; BlockIndex < RunEnd; ++BlockIndex)
+		{
+			const auto& Block = Blocks[BlockIndex];
+			const auto MethodIndex = Block.GetCompressionMethodIndex();
+			const auto CompressedSize = Block.GetCompressedSize();
+			const uint64_t UncompressedSize = Block.GetUncompressedSize();
+			const auto OffsetInBlock = Offset % BlockSize;
+			if (CompressedSize == 0 || OffsetInBlock >= UncompressedSize || UncompressedSize > BlockSize)
+				return false;
+
+			auto* Source = Stored.get() + (Block.GetOffset() - RunStart);
 			if (bEncrypted)
 			{
-				auto IV = Header.EncryptionMethod == EIoEncryptionMethod::AES_CTR ? &TocResource.EncryptionIVs[BlockIndex] : nullptr;
-				if (!Container.EncryptionKey.DecryptData(Compressed.data(), RawSize, Header.EncryptionMethod, IV))
+				const auto IV = Header.EncryptionMethod == EIoEncryptionMethod::AES_CTR ? &TocResource.EncryptionIVs[BlockIndex] : nullptr;
+				if (!Container.EncryptionKey.DecryptData(Source, GetStoredSize(Block), Header.EncryptionMethod, IV))
 					return false;
 			}
 
+			const auto CopySize = std::min(Length, UncompressedSize - OffsetInBlock);
 			if (!MethodIndex)
-				memcpyfst(OutBuffer, Compressed.data() + OffsetInBlock, CopySize);
+			{
+				if (CompressedSize != UncompressedSize)
+					return false;
+				memcpyfst(OutBuffer, Source + OffsetInBlock, CopySize);
+			}
 			else
 			{
-				const auto& Method = TocResource.CompressionMethods[MethodIndex];
-				if (Method != "Oodle")
+				if (MethodIndex >= TocResource.CompressionMethods.size() || TocResource.CompressionMethods[MethodIndex] != "Oodle")
 					return false;
 
-				auto Target = OutBuffer;
-				if (OffsetInBlock || CopySize != UncompressedSize)
-				{
-					Decompressed.resize(UncompressedSize);
-					Target = Decompressed.data();
-				}
-				if (!Oodle::Decompress(Compressed.data(), CompressedSize, Target, UncompressedSize))
+				const bool bWholeBlock = CopySize == UncompressedSize;
+				if (!bWholeBlock && !Decompressed)
+					Decompressed = std::make_unique_for_overwrite<uint8_t[]>(BlockSize);
+				auto* Target = bWholeBlock ? OutBuffer : Decompressed.get();
+				if (!Oodle::Decompress(Source, CompressedSize, Target, UncompressedSize))
 					return false;
-				if (Target != OutBuffer)
+				if (!bWholeBlock)
 					memcpyfst(OutBuffer, Target + OffsetInBlock, CopySize);
 			}
+			Length -= CopySize;
+			Offset += CopySize;
+			OutBuffer += CopySize;
 		}
-		Length -= CopySize;
-		Offset += CopySize;
-		OutBuffer += CopySize;
 	}
-	return true;
-}
-
-bool FIoStoreReader::ReadPartition(uint32_t PartitionIndex, uint64_t Offset, uint64_t Length, uint8_t* OutBuffer)
-{
-	auto& Partition = Container.Partitions[PartitionIndex];
-	if (Offset > Partition.FileSize || Length > Partition.FileSize - Offset)
-		return false;
-	SCOPE_LOCK(Lock);
-	auto& Reader = static_cast<FFileReader&>(*Partition.Ar);
-	if (Reader.Tell() != Offset)
-		Reader.Seek(Offset);
-	Reader.Serialize(OutBuffer, Length);
-	return Reader.IsValid();
+	return Length == 0; // A short last block leaves bytes unread
 }
 
 static bool ValidateDirectoryIndex(const FIoDirectoryIndexResource& Index, size_t ChunkCount)
@@ -182,7 +218,8 @@ static bool ValidateDirectoryIndex(const FIoDirectoryIndexResource& Index, size_
 	return true;
 }
 
-bool FIoStoreReader::Initialize(const FAESKey& Key, bool bAllowMissingHeader)
+// Runtime/PakFile/Private/IoDispatcherFileBackend.cpp: FFileIoStoreReader::Initialize.
+bool FIoStoreReader::Initialize(const TSharedPtr<IFileProvider>& Provider, const FAESKey& Key, bool bAllowMissingHeader)
 {
 	auto& TocResource = *Container.TocResource;
 	const auto& Header = TocResource.Header;
@@ -198,7 +235,7 @@ bool FIoStoreReader::Initialize(const FAESKey& Key, bool bAllowMissingHeader)
 		if (Index)
 			Path += "_s" + std::to_string(Index);
 		Path += ".ucas";
-		if (!Partition.OpenContainer(Path.c_str()))
+		if (!Partition.OpenContainer(Path, Provider))
 		{
 			LogError("Failed to open IoStore container file %s", Path.c_str());
 			return false;
@@ -242,7 +279,7 @@ void FIoStoreReader::MountDirectoryIndex(FGameFileManager& GameFiles)
 
 	constexpr uint32_t Invalid = ~uint32_t(0);
 	auto TocPtr = Toc.lock();
-	GameFiles.Reserve(DirectoryIndex.FileEntries.size());
+	GameFiles.Reserve(DirectoryIndex.DirectoryEntries.size()); // The library is keyed by directory
 	std::vector<std::pair<uint32_t, std::string>> Pending{{0, DirectoryIndex.MountPoint}};
 	while (!Pending.empty())
 	{
@@ -255,12 +292,15 @@ void FIoStoreReader::MountDirectoryIndex(FGameFileManager& GameFiles)
 			Path += DirectoryIndex.StringTable[Entry.Name] + "/";
 		if (Entry.FirstChildEntry != Invalid)
 			Pending.emplace_back(Entry.FirstChildEntry, Path);
+		if (Entry.FirstFileEntry == Invalid)
+			continue;
+		auto& Files = GameFiles.AddDirectory(Path);
 		for (auto File = Entry.FirstFileEntry; File != Invalid; File = DirectoryIndex.FileEntries[File].NextFileEntry)
 		{
 			auto& FileEntry = DirectoryIndex.FileEntries[File];
 			FFileEntryInfo Info(FileEntry.UserData);
 			Info.SetOwningFile(TocPtr.get());
-			GameFiles.AddFile(Path, DirectoryIndex.StringTable[FileEntry.Name], Info);
+			GameFiles.AddFile(Files, DirectoryIndex.StringTable[FileEntry.Name], Info);
 		}
 	}
 	DirectoryIndex = {};

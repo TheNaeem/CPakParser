@@ -1,16 +1,17 @@
 #include "parallel_hashmap/phmap.h"
 
-import CPakParser.Dataminer;
-import CPakParser.Paths.SoftObjectPath;
-import CPakParser.Structs.InstancedStruct;
-import CPakParser.Texture2D;
-
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
 #include <Windows.h>
+
+// CPakParser includes STL headers before MSVC module imports. No Unreal equivalent.
+import CPakParser.Dataminer;
+import CPakParser.Paths.SoftObjectPath;
+import CPakParser.Structs.InstancedStruct;
+import CPakParser.Texture2D;
 
 #include "Dataminer/VersionConstants.h"
 
@@ -60,23 +61,16 @@ int main()
 	Dataminer::Options::WithOodleDecompressor("oo2core_9_win64.dll");
 	auto Core = Dataminer("C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Content\\Paks");
 	Core.SetVersionUE5(UE6_0);
-
-	// CPakParser reads the benchmark key from the environment. No Unreal equivalent.
-	char EncryptionKey[67];
-	const auto KeyLength = GetEnvironmentVariableA("CPAKPARSER_AES_KEY", EncryptionKey, sizeof EncryptionKey);
-	if (!KeyLength || KeyLength >= sizeof EncryptionKey || !Core.SubmitKey(EncryptionKey))
-	{
-		std::fputs("Set CPAKPARSER_AES_KEY before running the benchmark.\n", stderr);
-		return 1;
-	}
+	Core.SubmitKey("0xE75503474AFD1731E1D7B794C23CDBBE4B90F7030B2863CD246F07ABDD0B8CE3");
 	auto Mappings = Core.LoadTypeMappingsAsync("mappings.usmap");
-	if (!Core.Initialize() || !Mappings.get())
+	// CPakParser's benchmark needs both setup and mounting. No Unreal equivalent.
+	if (!Core.InitializeAndMount() || !Mappings.get())
 	{
 		std::fputs("Could not initialize Fortnite archives and mappings.\n", stderr);
 		return 1;
 	}
 
-	auto Outfits = Core.TryGetDirectory("../../../FortniteGame/Plugins/GameFeatures/BRCosmetics/Content/Athena/Items/Cosmetics/Characters/");
+	auto Outfits = Core.TryGetDirectory("FortniteGame/Plugins/GameFeatures/BRCosmetics/Content/Athena/Items/Cosmetics/Characters/");
 	if (!Outfits)
 	{
 		std::fputs("Could not find the character directory.\n", stderr);

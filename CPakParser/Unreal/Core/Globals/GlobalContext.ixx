@@ -20,11 +20,14 @@ import CPakParser.Map;
 import CPakParser.Versions.PackageFileVersion;
 // Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: mounted on-demand state.
 import CPakParser.IOStore.OnDemand;
+import CPakParser.Files.Provider;
 
 export class GContext
 {
 public:
 
+	// CPakParser reads every archive through one provider. No Unreal equivalent.
+	TSharedPtr<IFileProvider> Provider;
 	FEncryptionKeyManager EncryptionKeyManager;
 	FGameFileManager FilesManager;
 	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: on-demand chunk backend.

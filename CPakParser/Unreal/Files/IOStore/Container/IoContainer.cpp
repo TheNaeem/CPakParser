@@ -1,20 +1,34 @@
 module;
 
-#include <filesystem>
+#include "Core/Defines.h"
 
 module CPakParser.IOStore.Container;
 
-import CPakParser.Serialization.FileReader;
-
-bool FFileIoStoreContainerFilePartition::OpenContainer(const char* ContainerFilePath)
+// Runtime/PakFile/Private/IoDispatcherFileBackend.cpp: FFileIoStoreReader::Initialize opens each partition.
+bool FFileIoStoreContainerFilePartition::OpenContainer(std::string Path, const TSharedPtr<IFileProvider>& Provider)
 {
-	auto Reader = std::make_unique<FFileReader>(ContainerFilePath);
-	if (!Reader->IsValid())
-		return false;
-	FileSize = Reader->TotalSize();
-	if (!Reader->IsValid())
-		return false;
-	Ar = std::move(Reader);
+	Readers = std::make_unique<FPakReaderCollection>(std::move(Path), Provider);
 
-	return true;
+	auto Reader = Readers->BorrowReader();
+	if (!Reader)
+		return false;
+
+	FileSize = Reader->TotalSize();
+	return Reader->IsValid();
+}
+
+// Runtime/PakFile/Private/IoDispatcherFileBackend.cpp: FFileIoStore::ReadBlocks.
+bool FFileIoStoreContainerFilePartition::Read(uint64_t Offset, uint64_t Length, uint8_t* OutBuffer)
+{
+	if (Offset > FileSize || Length > FileSize - Offset)
+		return false;
+
+	auto Reader = Readers->BorrowReader();
+	if (!Reader)
+		return false;
+
+	if (Reader->Tell() != Offset)
+		Reader->Seek(Offset);
+	Reader->Serialize(OutBuffer, Length);
+	return Reader->IsValid();
 }

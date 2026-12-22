@@ -4,6 +4,7 @@ module;
 
 export module CPakParser.IOStore.TocResource;
 
+import CPakParser.Core;
 import CPakParser.IOStore.ContainerId;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.OffsetAndLength;
@@ -78,6 +79,11 @@ export struct FIoStoreTocHeader
 export struct FIoStoreTocResource
 {
 	FIoStoreTocResource(std::string TocFilePath, EIoStoreTocReadOptions ReadOptions);
+	explicit FIoStoreTocResource(std::string Path) : TocPath(std::move(Path)) {}
+
+	// Split so an encrypted container can be deferred after reading only its header.
+	bool ReadHeader(FArchive& Reader);
+	void ReadTables(FArchive& Reader, EIoStoreTocReadOptions ReadOptions);
 
 	enum { CompressionMethodNameLen = 32 };
 
@@ -86,8 +92,6 @@ export struct FIoStoreTocResource
 	bool bIsValid = false;
 	std::vector<FIoChunkId> ChunkIds;
 	std::vector<FIoOffsetAndLength> ChunkOffsetLengths;
-	std::vector<int32_t> ChunkPerfectHashSeeds;
-	std::vector<int32_t> ChunkIndicesWithoutPerfectHash;
 	std::vector<FIoStoreTocCompressedBlockEntry> CompressionBlocks;
 	std::vector<FIoEncryptionIV> EncryptionIVs;
 	// Core/Internal/IO/IoStore.h: FIoStoreTocResourceView

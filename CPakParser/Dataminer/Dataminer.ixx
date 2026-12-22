@@ -3,7 +3,6 @@ module;
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
 #include <future>
-// CPakParser converts parser load errors to empty optionals. No Unreal equivalent.
 #include <stdexcept>
 #include <xlocinfo>
 
@@ -11,13 +10,13 @@ module;
 export module CPakParser.Dataminer;
 
 export import CPakParser.Core.GlobalContext;
+export import CPakParser.Files.Provider;
 export import CPakParser.Files.GameFilePath;
 export import CPakParser.Files.SerializableFile;
 export import CPakParser.Misc.FGuid;
 export import CPakParser.Encryption.AES;
 export import CPakParser.Files.ExportState;
 export import CPakParser.Map;
-import CPakParser.Paks.PakFile;
 // Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: resolve long package names.
 import CPakParser.IOStore.PackageReader;
 export import CPakParser.Paths.SoftObjectPath;
@@ -49,13 +48,13 @@ private:
 
 private:
 
-	TSharedPtr<class FIoStoreReader> MountToc(std::string InTocPath);
+	TSharedPtr<IDiskFile> OpenPak(const std::string& InPakFilePath);
+	TSharedPtr<IDiskFile> OpenToc(const std::string& InTocPath);
 	void DeferMount(const std::string& Path, const FGuid& Guid);
-	bool MountPak(std::string InPakFilePath, bool bLoadIndex = true);
-	void MountAllPakFiles();
-	// Runtime/Experimental/IoStore/OnDemand/Private/OnDemandIoStore.cpp: initialize on-demand support.
+	bool IsArchiveMounted(const std::string& Path);
+	size_t MountArchives(std::vector<std::string> Paths); // Returns how many were mounted
+	bool MountOnDemandToc(const std::string& Path);
 	void InitializeOnDemand();
-	void OnPakMounted(TSharedPtr<FPakFile> Pak);
 
 	void SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISerializableFile> OutFile);
 
@@ -64,16 +63,22 @@ public:
 	const std::string PaksDirectory;
 
 	Dataminer(const char* PaksFolderDir);
+	explicit Dataminer(TSharedPtr<IFileProvider> Provider);
 
 	/* INITIALIZATION */
 
+	// Initialize only checks the provider. Mount with MountFile or MountAllPakFiles, or use InitializeAndMount for both steps.
 	bool Initialize();
+	bool MountFile(const std::string& Path);
+	void MountAllPakFiles();
+	bool InitializeAndMount();
 	bool SubmitKey(const char* AesKeyString, const char* GuidString = nullptr);
 	bool LoadTypeMappings(std::string UsmapFilePath);
 	std::future<bool> LoadTypeMappingsAsync(std::string UsmapFilePath);
 
 	/* GETTERS AND SETTERS */
 
+	const IFileProvider& GetFileProvider() const { return *Context->Provider; }
 	std::vector<TSharedPtr<IDiskFile>> GetMountedFiles();
 	TMap<FGuid, std::string> GetUnmountedPaks();
 	FDirectoryIndex Files();
@@ -84,6 +89,8 @@ public:
 	void SetVersionUE4(int Version);
 
 	/* LOADING */
+
+	// Loads can run on any number of threads once mounting and the mappings are done.
 
 	template <typename T>
 	TSharedPtr<T> SerializeFile(FGameFilePath FilePath)

@@ -25,6 +25,8 @@ private:
 
 public:
 	virtual ~FArchive();
+	// Runtime/Core/Public/Serialization/Archive.h: IsError.
+	virtual bool IsValid() { return true; }
 
 	virtual void Serialize(void *V, int64_t Length) {}
 

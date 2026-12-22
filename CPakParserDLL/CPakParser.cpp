@@ -19,9 +19,10 @@ void dataminer_with_logging(bool bEnableLogging)
     Dataminer::Options::WithLogging(bEnableLogging);
 }
 
+// CPakParser's C API initializes and mounts in one call. No Unreal equivalent.
 bool dataminer_initialize(Dataminer* This)
 {
-    return This->Initialize();
+    return This->InitializeAndMount();
 }
 
 size_t dataminer_files_size(Dataminer* This)

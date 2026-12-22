@@ -18,7 +18,7 @@ import <vector>;
 import :ForwardDeclarations;
 import CPakParser.IOStore.ChunkId;
 import CPakParser.IOStore.OffsetAndLength;
-import <mutex>;
+import <shared_mutex>;
 
 #if HASH_DIRECTORY_INDEX
 
@@ -55,24 +55,15 @@ public:
 
 	void SerializePakIndexes(FArchive& Ar, std::string& MountPoint, TSharedPtr<IDiskFile> AssociatedPak);
 
-#if HASH_DIRECTORY_INDEX
-	void AddFile(std::string& FileDir, std::string& FileName, FFileEntryInfo EntryInfo);
-#else
-	__forceinline void AddFile(std::string& FileDir, std::string& FileName, FFileEntryInfo EntryInfo)
-	{
-		if (!FileLibrary.contains(FileDir))
-		{
-			FileLibrary.insert_or_assign(FileDir, FPakDirectory());
-		}
-
-		FileLibrary[FileDir].insert_or_assign(FileName, EntryInfo);
-	}
-#endif
+	// CPakParser mounting. No Unreal equivalent.
+	// Archives add a directory's files through one lookup, because hashing the path again for each file dominates mounting.
+	FPakDirectory& AddDirectory(std::string& Directory);
+	static void AddFile(FPakDirectory& Directory, std::string& FileName, FFileEntryInfo EntryInfo);
 
 private:
 
 	FDirectoryIndex FileLibrary;
 	// Runtime/Core/Private/IO/IoDispatcher.cpp: mounted chunk backends.
-	std::mutex IoStoreReadersLock;
+	std::shared_mutex IoStoreReadersLock; // Lookups share it, mounting takes it exclusively
 	std::vector<TWeakPtr<FIoStoreReader>> IoStoreReaders;
 };
