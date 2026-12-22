@@ -13,6 +13,8 @@ export struct FDelegateProperty : public FProperty
 	{
 		FScriptDelegate Delegate;
 
+		EPropertyType GetType() const override { return EPropertyType::DelegateProperty; }
+
 		// Runtime/Core/Public/UObject/ScriptDelegates.h: TScriptDelegate::GetFunctionName.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
@@ -42,6 +44,8 @@ export struct FMulticastDelegateProperty : public FProperty
 	struct Value : public IPropValue
 	{
 		FMulticastScriptDelegate Delegate;
+
+		EPropertyType GetType() const override { return EPropertyType::MulticastDelegateProperty; }
 
 		// Runtime/Core/Public/UObject/ScriptDelegates.h: TMulticastScriptDelegate.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override

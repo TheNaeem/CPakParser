@@ -17,6 +17,8 @@ public:
 
 		FSoftObjectPath Path;
 
+		EPropertyType GetType() const override { return EPropertyType::SoftObjectProperty; }
+
 		// Runtime/CoreUObject/Private/UObject/SoftObjectPath.cpp: FSoftObjectPath::ToString.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{

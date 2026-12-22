@@ -133,6 +133,7 @@
     <ClCompile Include="Unreal\Core\Core.ixx" />
     <ClCompile Include="Unreal\Core\ForwardDeclarations.ixx" />
     <ClCompile Include="Unreal\Misc\Guid.ixx" />
+    <ClCompile Include="Unreal\Misc\Unicode.ixx" />
     <ClCompile Include="Unreal\Misc\Versioning\CustomVersion.ixx" />
     <ClCompile Include="Unreal\Misc\Versioning\FileVersion.cpp" />
     <ClCompile Include="Unreal\Core\Names\MappedName.ixx" />

@@ -8,6 +8,7 @@ export module CPakParser.Core:UObject;
 import :ArchiveDeclarations;
 import :FProperty;
 import <string>;
+import <string_view>;
 import <vector>;
 export import CPakParser.Core.TObjectPtr;
 
@@ -70,6 +71,8 @@ protected:
 	UObjectPtr Outer;
 	std::string Name;
 	Flags ObjectFlags;
+	// The package that owns this export. Null for objects that own themselves. No Unreal equivalent.
+	UObject* OwningPackage = nullptr;
 	std::vector<std::pair<const std::string&, TUniquePtr<class IPropValue>>> PropertyValues;
 
 	template <typename T = UObject>
@@ -87,14 +90,30 @@ public:
 		return Name;
 	}
 
+	// CPakParser reads the name without copying it. No Unreal equivalent.
+	__forceinline const std::string& GetNameString() const
+	{
+		return Name;
+	}
+
 	__forceinline UClassPtr GetClass()
 	{
-		return Class;
+		return Retain(Class);
 	}
 
 	__forceinline UObjectPtr GetOuter()
 	{
-		return Outer;
+		return Retain(Outer);
+	}
+
+	// CPakParser keeps the whole package alive while a caller holds one of its objects. No Unreal equivalent.
+	template <typename T>
+	static TObjectPtr<T> Retain(const TObjectPtr<T>& Object)
+	{
+		if (!Object.IsUnowned())
+			return Object;
+		UObject* Owner = Object->OwningPackage ? Object->OwningPackage : Object.Get();
+		return TSharedPtr<T>(Owner->shared_from_this(), Object.Get());
 	}
 
 	// Setters
@@ -150,12 +169,18 @@ public:
 
 	virtual void Serialize(FArchive& Ar);
 
+	// CPakParser lists the serialized properties. A null value was serialized as zero. No Unreal equivalent.
+	const auto& GetPropertyValues() const
+	{
+		return PropertyValues;
+	}
+
 	// CPakParser exposes parsed properties to native readers. No Unreal equivalent.
-	IPropValue* FindSerializedProperty(const std::string& PropertyName) const
+	IPropValue* FindSerializedProperty(std::string_view PropertyName) const
 	{
 		for (auto& Property : PropertyValues)
 		{
-			if (Property.first == PropertyName)
+			if (Property.second && Property.first == PropertyName)
 				return Property.second.get();
 		}
 		return nullptr;
@@ -163,7 +188,7 @@ public:
 
 	// CPakParser retrieves decoded export values by name. No Unreal equivalent.
 	template <typename T>
-	std::optional<T> TryGetProperty(const std::string& PropertyName) const
+	std::optional<T> TryGetProperty(std::string_view PropertyName) const
 	{
 		if (const auto* Property = FindSerializedProperty(PropertyName))
 			return Property->TryGetValue<T>();
@@ -172,12 +197,12 @@ public:
 	}
 
 	template <typename T>
-	inline T GetProperty(const std::string& PropertyName) const
+	inline T GetProperty(std::string_view PropertyName) const
 	{
 		return TryGetProperty<T>(PropertyName).value();
 	}
 
-	std::optional<const IPropValue*> TryGetProperty(const std::string& PropertyName) const
+	std::optional<const IPropValue*> TryGetProperty(std::string_view PropertyName) const
 	{
 		if (const auto* Property = FindSerializedProperty(PropertyName))
 			return std::make_optional(Property);
@@ -185,7 +210,7 @@ public:
 		return std::nullopt;
 	}
 
-	inline const IPropValue* GetProperty(const std::string& PropertyName) const
+	inline const IPropValue* GetProperty(std::string_view PropertyName) const
 	{
 		return TryGetProperty(PropertyName).value_or(nullptr);
 	}

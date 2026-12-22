@@ -77,7 +77,7 @@ public:
 			auto ExportIndex = Index.ToExport();
 			if (ExportIndex < PackageData.Exports.size())
 			{
-				Object = PackageData.Exports[ExportIndex].Object;
+				Object = PackageData.GetExportReference(ExportIndex);
 			}
 			else LogError("Export index read is not a valid index.");
 

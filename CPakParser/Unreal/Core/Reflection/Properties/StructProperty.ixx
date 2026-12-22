@@ -18,6 +18,8 @@ public:
 
 		UObjectPtr StructObject;
 
+		EPropertyType GetType() const override { return EPropertyType::StructProperty; }
+
 		// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: type-checked object pointer casts.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
@@ -36,6 +38,13 @@ public:
 	public:
 
 		StructType Value;
+
+		EPropertyType GetType() const override { return EPropertyType::StructProperty; }
+
+		FNativeStructView GetNativeStruct() const override
+		{
+			return { &Value, sizeof(StructType), &typeid(StructType), std::is_trivially_copyable_v<StructType> };
+		}
 
 		// Runtime/CoreUObject/Private/UObject/Class.cpp: UScriptStruct::CopyScriptStruct.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override

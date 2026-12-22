@@ -7,6 +7,7 @@ module;
 module CPakParser.Core;
 
 import CPakParser.Misc.FGuid;
+import CPakParser.Unicode;
 import CPakParser.Versions.PackageFileVersion;
 
 FArchive::~FArchive()
@@ -45,7 +46,8 @@ bool FArchive::ReadString(std::string& Value)
 		Serialize(Wide.data(), Length * sizeof(wchar_t));
 		if (Wide.back() != L'\0')
 			return false;
-		Value.assign(Wide.begin(), Wide.end() - 1);
+		Wide.pop_back();
+		Value = FUnicode::ToUtf8(Wide);
 	}
 	else if (Count > 0)
 	{
@@ -72,16 +74,18 @@ FArchive& operator<<(FArchive& Ar, std::string& InString)
 
 	if (bLoadUnicodeChar)
 	{
-		auto WStringData = std::make_unique<wchar_t[]>(SaveNum);
-		Ar.Serialize(WStringData.get(), SaveNum * sizeof(wchar_t));
-
-		auto Temp = std::wstring(WStringData.get());
-		InString.assign(Temp.begin(), Temp.end());
+		// Runtime/Core/Private/Containers/String.cpp: FString archive serialization. Strings are kept as UTF-8.
+		std::wstring Wide(SaveNum, L'\0');
+		Ar.Serialize(Wide.data(), SaveNum * sizeof(wchar_t));
+		Wide.resize(wcsnlen(Wide.data(), Wide.size()));
+		InString = FUnicode::ToUtf8(Wide);
 	}
 	else
 	{
 		InString.resize(SaveNum);
 		Ar.Serialize(&InString[0], SaveNum);
+		if (InString.back() == '\0')
+			InString.pop_back(); // The terminator is not part of the string
 	}
 
 	return Ar;

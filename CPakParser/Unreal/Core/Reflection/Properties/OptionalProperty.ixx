@@ -24,6 +24,8 @@ public:
 	{
 		TUniquePtr<IPropValue> Element;
 
+		EPropertyType GetType() const override { return EPropertyType::OptionalProperty; }
+
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{
 			return Type.Kind == EPropertyType::OptionalProperty && Type.Insert;

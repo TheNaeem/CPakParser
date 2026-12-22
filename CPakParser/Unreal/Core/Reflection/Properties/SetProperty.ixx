@@ -14,9 +14,11 @@ public:
 
 	friend class FPropertyFactory;
 
+	~FSetProperty() override { delete ElementType; }
+
 private:
 
-	FProperty* ElementType;
+	FProperty* ElementType = nullptr;
 
 public:
 
@@ -25,6 +27,8 @@ public:
 	public:
 
 		std::vector<TUniquePtr<IPropValue>> Set;
+
+		EPropertyType GetType() const override { return EPropertyType::SetProperty; }
 
 		// CPakParser converts decoded set elements to the requested C++ container. No Unreal equivalent.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override

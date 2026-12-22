@@ -16,6 +16,8 @@ public:
 
 		UObjectPtr Object;
 
+		EPropertyType GetType() const override { return EPropertyType::ObjectProperty; }
+
 		// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: type-checked object pointer casts.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{

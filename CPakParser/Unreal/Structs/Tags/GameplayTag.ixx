@@ -17,7 +17,7 @@ public:
 		return TagName.ToString();
 	}
 
-	__forceinline FName GetName() const
+	__forceinline const FName& GetName() const
 	{
 		return TagName;
 	}

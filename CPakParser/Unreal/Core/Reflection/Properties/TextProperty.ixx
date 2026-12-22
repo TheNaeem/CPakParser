@@ -17,6 +17,8 @@ public:
 
 		FText Text;
 
+		EPropertyType GetType() const override { return EPropertyType::TextProperty; }
+
 		// Runtime/Core/Public/Internationalization/Text.h: FText::ToString.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{

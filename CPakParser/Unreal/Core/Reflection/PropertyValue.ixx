@@ -75,11 +75,23 @@ export struct FPropertyValueType
 	static const FPropertyValueType& Get();
 };
 
+// CPakParser exposes a natively serialized struct as raw memory. No Unreal equivalent.
+export struct FNativeStructView
+{
+	const void* Data = nullptr;
+	size_t Size = 0;
+	const std::type_info* CppType = nullptr;
+	bool bPlainData = false; // Holds no strings, containers or pointers that own memory
+};
+
 export class IPropValue
 {
 public:
 
 	virtual ~IPropValue() = default;
+	// CPakParser reports the stored type to callers that cannot name a C++ type. No Unreal equivalent.
+	virtual EPropertyType GetType() const = 0;
+	virtual FNativeStructView GetNativeStruct() const { return {}; }
 	virtual bool IsAcceptableType(const FPropertyValueType& Type) const = 0;
 	virtual bool PlaceValue(const FPropertyValueType& Type, void* OutBuffer) const = 0;
 
@@ -178,8 +190,9 @@ const FPropertyValueType& FPropertyValueType::Get()
 					if (Object && !Value)
 						return false;
 
+					// CPakParser hands out pointers that keep the package alive. No Unreal equivalent.
 					if (OutBuffer)
-						*static_cast<T*>(OutBuffer) = std::move(Value);
+						*static_cast<T*>(OutBuffer) = Base::Retain(Value);
 					return true;
 				} };
 		}

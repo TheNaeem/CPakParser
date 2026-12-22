@@ -16,9 +16,17 @@ protected:
 
 	TWeakPtr<GContext> Context;
 	std::vector<UObjectPtr> Exports;
+	std::vector<UObjectPtr> UnserializedExports; // Other exports can still point at these
+
+	// CPakParser keeps the package alive while a caller holds one of its exports. No Unreal equivalent.
+	__forceinline UObjectPtr RetainExport(const UObjectPtr& Export)
+	{
+		return TSharedPtr<UObject>(shared_from_this(), Export.Get());
+	}
 
 public:
 
+	// The exports refer to each other and to the package, so hold the package while using them.
 	__forceinline std::vector<UObjectPtr>& GetExports()
 	{
 		return Exports;
@@ -26,15 +34,15 @@ public:
 
 	__forceinline UObjectPtr GetFirstExport()
 	{
-		return Exports.size() ? Exports[0] : nullptr;
+		return Exports.size() ? RetainExport(Exports[0]) : nullptr;
 	}
 
-	__forceinline UObjectPtr GetExportByName(std::string InName)
+	__forceinline UObjectPtr GetExportByName(std::string_view InName)
 	{
 		for (auto&& Export : Exports)
 		{ 
-			if (Export->GetName() == InName)
-				return Export;
+			if (Export->GetNameString() == InName)
+				return RetainExport(Export);
 		}
 
 		return nullptr;

@@ -67,6 +67,7 @@ struct FUnversionedHeader
 		if (Header.Fragments.size() > 1 && Header.Fragments.back().ValueNum == 0)
 			throw std::runtime_error("Invalid unversioned property header");
 
+		Header.ValueNum = ZeroMaskNum + UnmaskedNum;
 		if (ZeroMaskNum)
 		{
 			std::vector<bool>& ZeroMask = Header.ZeroMask;
@@ -106,6 +107,7 @@ struct FUnversionedHeader
 	}
 
 	std::vector<FFragment> Fragments; // TODO: what do we need?
+	uint32_t ValueNum = 0;
 	bool bHasNonZeroValues = false;
 	std::vector<bool> ZeroMask;
 
@@ -199,20 +201,28 @@ void FUnversionedSerializer::SerializeUnversionedProperties(UStruct& Struct, FAr
 	FUnversionedHeader Header;
 	Ar << Header;
 
-	if (!Header.HasNonZeroValues() or !Header.HasValues())
+	if (!Header.HasValues())
 	{
 		return;
 	}
 
+	// The header holds the exact count, so the list is allocated once. No Unreal equivalent.
+	Object->PropertyValues.reserve(Object->PropertyValues.size() + Header.ValueNum);
+
 	for (FUnversionedIterator It(Header, Struct); It; It.Next())
 	{
-		if (!It.IsNonZero())
-			continue;
-
 		auto Prop = *It;
 		// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: serialized values require a schema entry.
 		if (!Prop)
 			throw std::runtime_error("Unversioned property index exceeds the mapped schema for " + Struct.GetName());
+
+		// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: a zero differs from an unsaved default.
+		if (!It.IsNonZero())
+		{
+			if (Prop)
+				Object->PropertyValues.emplace_back(Prop->Name, nullptr);
+			continue;
+		}
 
 #if EXTENSIVE_LOGGING
 		Log("Serializing property %s %d", Prop->Name.c_str(), (int)Prop->Type);

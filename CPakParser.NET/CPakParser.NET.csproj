@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>CPakParser</RootNamespace>
+    <AssemblyName>CPakParser.NET</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <NativeConfiguration Condition="'$(NativeConfiguration)' == ''">Release</NativeConfiguration>
+    <NativeDirectory Condition="'$(NativeDirectory)' == ''">$(MSBuildThisFileDirectory)..\x64\$(NativeConfiguration)\</NativeDirectory>
+  </PropertyGroup>
+
+  <!-- Build CPakParserDLL first. A Debug DLL is much slower, so Release is the default even for Debug C# builds. -->
+  <ItemGroup>
+    <None Include="$(NativeDirectory)CPakParserDLL.dll" Link="CPakParserDLL.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>

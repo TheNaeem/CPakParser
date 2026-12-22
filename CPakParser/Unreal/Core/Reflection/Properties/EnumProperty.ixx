@@ -24,10 +24,14 @@ public:
 
 	friend class FPropertyFactory;
 
+	~FEnumProperty() override { delete UnderlyingProp; }
+
 	struct Value : public IPropValue
 	{
 		TUniquePtr<IPropValue> Number;
 		std::string EnumName;
+
+		EPropertyType GetType() const override { return EPropertyType::EnumProperty; }
 
 		// Runtime/CoreUObject/Private/UObject/EnumProperty.cpp: FEnumProperty uses an underlying numeric property.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override

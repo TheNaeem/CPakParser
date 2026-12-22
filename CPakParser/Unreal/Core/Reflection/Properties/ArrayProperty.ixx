@@ -13,11 +13,15 @@ public:
 
 	friend class FPropertyFactory;
 
+	~FArrayProperty() override { delete ElementType; }
+
 	struct Value : public IPropValue
 	{
 	public:
 
 		std::vector<TUniquePtr<class IPropValue>> Array;
+
+		EPropertyType GetType() const override { return EPropertyType::ArrayProperty; }
 
 		// CPakParser converts decoded array elements to the requested C++ container. No Unreal equivalent.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
@@ -63,7 +67,7 @@ public:
 
 private:
 
-	FProperty* ElementType;
+	FProperty* ElementType = nullptr;
 
 public:
 

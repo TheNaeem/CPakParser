@@ -48,6 +48,38 @@ Archives whose key is missing or wrong are skipped when mounting and listed by `
 
 Once the archives are mounted and the mappings are loaded, `LoadPackage`, `LoadObject` and their `Try` versions can be called from any number of threads on one `Dataminer`. Finish calls to `MountFile`, `MountAllPakFiles`, `SubmitKey`, `LoadTypeMappings` and the version setters first. Each thread needs its own `FExportState`. This matters most when streaming, where one thread would wait for each download in turn.
 
+## Object lifetimes
+
+A package owns its exports. `LoadObject`, `LoadPackage`, `GetFirstExport`, `GetExportByName`, `GetOuter`, `GetClass` and object properties return pointers that keep the whole package alive, and the package is freed with the last one. References inside a package do not own their target. Hold one of those pointers while you use elements of `GetExports()` or object pointers inside native structs such as `FScriptDelegate`.
+
+## Using it from C# and other languages
+
+`CPakParserDLL` exposes the parser through the C API in `CPakParserDLL/include/CPakParser.h`, which documents ownership, strings and threading. `CPakParser.NET` wraps it for C#. Build `CPakParserDLL` in Release x64 first, because the C# projects copy it from `x64/Release`.
+
+```csharp
+Dataminer.UseOodle("oo2core_9_win64.dll");
+using var core = new Dataminer(@"C:\Program Files\Epic Games\Fortnite\FortniteGame\Content\Paks");
+core.SetVersionUE5(1018);
+core.SubmitKey(key);
+var mappings = core.LoadTypeMappingsAsync("mappings.usmap");
+if (!core.InitializeAndMount() || !await mappings) return;
+
+using var skin = core.LoadObject("/BRCosmetics/Athena/Items/Cosmetics/Characters/CID_001.CID_001");
+if (skin != null && skin.TryGetProperty("DataList"u8, out var dataList)) // "..."u8 skips the UTF-8 conversion
+{
+    foreach (var item in dataList.Elements)
+    {
+        if (item.TryGetInstancedStruct(out var payload, out _) && payload.GetObject()?.TryGet<string>("LargeIcon", out var icon) == true)
+            Console.WriteLine(icon);
+    }
+}
+```
+
+- Dispose what a load returns. Objects and values reached through it are only valid until then, and using them afterwards throws.
+- `LoadObject` reads one export, so references to the package's other exports are blank. Use `LoadPackage` to follow them.
+- `Get<T>` reads numbers, bools, enums, strings, `UObject` and arrays of those. `TryGet` returns false for a property the package did not save, and `IsZero` tells a saved zero from a class default.
+- To read a native struct, declare it with the same layout and call `Get<MyStruct>`. The size is checked, but the field order and types are up to you. Match the struct in this repository, not Unreal's. Structs that hold strings or containers throw, and `GetNativeStruct` returns the raw pointer to any of them.
+
 ## Reading from a BuildPatch manifest
 
 Pass the binary manifest as a `std::vector<uint8_t>` or `std::span<const uint8_t>`. You can list files without downloading any chunks. Mount individual archives by their manifest path or a unique filename.

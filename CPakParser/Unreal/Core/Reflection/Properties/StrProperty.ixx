@@ -17,6 +17,8 @@ public:
 
 		std::string Str;
 
+		EPropertyType GetType() const override { return EPropertyType::StrProperty; }
+
 		// Runtime/CoreUObject/Public/UObject/UnrealType.h: FStrProperty.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{

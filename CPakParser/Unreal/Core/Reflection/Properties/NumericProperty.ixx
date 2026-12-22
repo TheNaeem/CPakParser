@@ -23,6 +23,8 @@ public:
 
 		NumType Val = 0;
 
+		EPropertyType GetType() const override { return NumPropType; }
+
 		// Runtime/CoreUObject/Public/UObject/UnrealType.h: FNumericProperty value access.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{

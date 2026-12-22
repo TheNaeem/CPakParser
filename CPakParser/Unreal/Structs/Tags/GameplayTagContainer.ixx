@@ -18,6 +18,12 @@ public:
 		return GameplayTags.size();
 	}
 
+	// CPakParser reads the tags without copying them. No Unreal equivalent.
+	__forceinline const std::vector<FGameplayTag>& GetTags() const
+	{
+		return GameplayTags;
+	}
+
 	__forceinline bool IsValid() const
 	{
 		return GameplayTags.size() > 0;

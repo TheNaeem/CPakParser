@@ -40,6 +40,12 @@ public:
 		return !(*this == Other);
 	}
 
+	// CPakParser reads the name without copying it. No Unreal equivalent.
+	__forceinline const std::string& GetString() const
+	{
+		return Val;
+	}
+
 	__forceinline std::string ToString() const
 	{
 		return Val;

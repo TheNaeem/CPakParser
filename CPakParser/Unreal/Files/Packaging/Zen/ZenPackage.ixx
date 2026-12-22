@@ -15,6 +15,7 @@ export struct FExportObject
 {
 	UObjectPtr Object;
 	UObjectPtr TemplateObject;
+	bool bSerialized = false;
 };
 
 export struct FZenPackageData
@@ -25,6 +26,16 @@ export struct FZenPackageData
 	FExportState ExportState;
 	FZenPackageHeaderData Header;
 	std::vector<FExportObject> Exports;
+
+	// The package owns its exports, so references between them are unowned. A partial load leaves the other exports blank and
+	// does not keep them, so those references own them. No Unreal equivalent.
+	__forceinline UObjectPtr GetExportReference(size_t Index) const
+	{
+		const auto& Object = Exports[Index].Object;
+		if (ExportState.LoadTargetOnly && Object.Get() != ExportState.TargetObject.Get())
+			return Object;
+		return UObjectPtr::Unowned(Object.Get());
+	}
 
 	__forceinline bool HasFlags(uint32_t Flags)
 	{

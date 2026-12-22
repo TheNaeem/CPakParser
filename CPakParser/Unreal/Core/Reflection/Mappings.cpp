@@ -122,7 +122,8 @@ class FPropertyFactory
 		case EPropertyType::StructProperty:
 		{
 			auto Prop = new FStructProperty;
-			Prop->Struct = GetOrCreateObject<UClass>(ReadName(Ar, Names), ObjectArray);
+			// The object array owns every mapped type. A struct can contain itself, so owning it here would leak it. No Unreal equivalent.
+			Prop->Struct = UStructPtr::Unowned(GetOrCreateObject<UClass>(ReadName(Ar, Names), ObjectArray).Get());
 			Ret = Prop;
 			break;
 		}

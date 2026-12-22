@@ -15,10 +15,16 @@ public:
 
 	friend class FPropertyFactory;
 
+	~FMapProperty() override
+	{
+		delete KeyType;
+		delete ValueType;
+	}
+
 private:
 
-	FProperty* KeyType;
-	FProperty* ValueType;
+	FProperty* KeyType = nullptr;
+	FProperty* ValueType = nullptr;
 
 public:
 
@@ -27,6 +33,8 @@ public:
 	public:
 
 		std::vector<std::pair<TUniquePtr<IPropValue>, TUniquePtr<IPropValue>>> Entries;
+
+		EPropertyType GetType() const override { return EPropertyType::MapProperty; }
 
 		// CPakParser converts decoded map entries to the requested C++ container. No Unreal equivalent.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override

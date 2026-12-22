@@ -24,7 +24,7 @@ UObjectPtr UZenPackage::IndexToObject(const FZenPackageData& PackageData, FPacka
 
 	if (Index.IsExport())
 	{
-		return PackageData.Exports[Index.ToExport()].Object;
+		return PackageData.GetExportReference(Index.ToExport());
 	}
 
 	if (Index.IsScriptImport())
@@ -50,6 +50,7 @@ void UZenPackage::ProcessExports(FZenPackageData& PackageData)
 		if (!PackageData.Exports[i].Object)
 			PackageData.Exports[i].Object = std::make_shared<UObject>();
 	}
+	Exports.reserve(PackageData.ExportState.LoadTargetOnly ? 1 : PackageData.Exports.size());
 
 	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: CreateRuntimeExports and FExportArchive::ExportBufferBegin.
 	auto& Header = PackageData.Header;
@@ -79,7 +80,18 @@ void UZenPackage::ProcessExports(FZenPackageData& PackageData)
 
 		if (Export.has_value())
 		{
-			Exports.push_back(Export.value());
+			Exports.push_back(std::move(*Export));
+			PackageData.Exports[ExportBundle.LocalExportIndex].bSerialized = true;
+		}
+	}
+
+	// CPakParser keeps every export that another one can point at. No Unreal equivalent.
+	if (!PackageData.ExportState.LoadTargetOnly)
+	{
+		for (auto& Export : PackageData.Exports)
+		{
+			if (!Export.bSerialized)
+				UnserializedExports.push_back(std::move(Export.Object));
 		}
 	}
 }
@@ -102,6 +114,7 @@ void UZenPackage::CreateExport(FZenPackageData& PackageData, std::vector<FExport
 	UObjectPtr& Object = Exports[LocalExportIndex].Object;
 	auto& TemplateObject = Exports[LocalExportIndex].TemplateObject;
 
+	Object->OwningPackage = this;
 	TemplateObject = IndexToObject(PackageData, Export.TemplateIndex);
 
 	if (!TemplateObject)
@@ -116,7 +129,7 @@ void UZenPackage::CreateExport(FZenPackageData& PackageData, std::vector<FExport
 		Object->Class = IndexToObject(PackageData, Export.ClassIndex).As<UClass>();
 
 	if (!Object->Outer)
-		Object->Outer = Export.OuterIndex.IsNull() ? This() : IndexToObject(PackageData, Export.OuterIndex);
+		Object->Outer = Export.OuterIndex.IsNull() ? UObjectPtr::Unowned(this) : IndexToObject(PackageData, Export.OuterIndex);
 
 	if (UStructPtr Struct = Object.As<UStruct>())
 	{

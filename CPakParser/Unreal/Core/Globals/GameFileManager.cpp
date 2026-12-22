@@ -167,16 +167,12 @@ void FGameFileManager::SerializePakIndexes(FArchive& Ar, std::string& MountPoint
 		DirectoryName = MountPoint + DirectoryName;
 		DirIdx.reserve(DirIdxNum);
 
-		DirectoryName.pop_back(); // remove the null terminator
-
 		for (size_t i = 0; i < DirIdxNum; i++)
 		{
 			std::string Name;
 			FPakEntryLocation Entry;
 
 			Ar << Name << Entry;
-
-			Name.pop_back(); // remove the null terminator
 
 			Entry.SetOwningFile(AssociatedPak.get());
 

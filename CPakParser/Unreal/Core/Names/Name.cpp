@@ -6,6 +6,8 @@ module;
 
 module CPakParser.Core;
 
+import CPakParser.Unicode;
+
 struct FSerializedNameHeader
 {
 	FSerializedNameHeader() {}
@@ -95,8 +97,8 @@ struct FNameBatchLoader
 
 			if (Header.IsUtf16())
 			{
-				std::wstring Temp = std::wstring(WideString, Header.Len());
-				NameString.assign(Temp.begin(), Temp.end());
+				// Runtime/Core/Private/UObject/UnrealNames.cpp: wide names. CPakParser keeps them as UTF-8.
+				NameString = FUnicode::ToUtf8({ WideString, Header.Len() });
 			}
 			else
 			{

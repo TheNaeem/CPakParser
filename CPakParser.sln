@@ -9,6 +9,13 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CPakParserTests", "CPakPars
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "CPakParserDLL", "CPakParserDLL\CPakParserDLL.vcxproj", "{F49A5A31-8BDB-4A4A-A9B2-B4DBCE17151B}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CPakParser.NET", "CPakParser.NET\CPakParser.NET.csproj", "{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}"
+	ProjectSection(ProjectDependencies) = postProject
+		{F49A5A31-8BDB-4A4A-A9B2-B4DBCE17151B} = {F49A5A31-8BDB-4A4A-A9B2-B4DBCE17151B}
+	EndProjectSection
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CPakParser.NET.Tests", "CPakParser.NET.Tests\CPakParser.NET.Tests.csproj", "{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -41,6 +48,18 @@ Global
 		{F49A5A31-8BDB-4A4A-A9B2-B4DBCE17151B}.Release|x64.Build.0 = Release|x64
 		{F49A5A31-8BDB-4A4A-A9B2-B4DBCE17151B}.Release|x86.ActiveCfg = Release|Win32
 		{F49A5A31-8BDB-4A4A-A9B2-B4DBCE17151B}.Release|x86.Build.0 = Release|Win32
+		{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}.Debug|x64.Build.0 = Debug|Any CPU
+		{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}.Release|x64.ActiveCfg = Release|Any CPU
+		{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}.Release|x64.Build.0 = Release|Any CPU
+		{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}.Debug|x64.Build.0 = Debug|Any CPU
+		{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}.Release|x64.ActiveCfg = Release|Any CPU
+		{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}.Release|x64.Build.0 = Release|Any CPU
+		{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3C6E1D0A-52B7-4E0F-8F43-7B1A9D5C2E61}.Release|x86.ActiveCfg = Release|Any CPU
+		{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A7D94F28-1E63-4B9C-A5D0-60C3F8E27B14}.Release|x86.ActiveCfg = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

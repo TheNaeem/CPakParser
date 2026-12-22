@@ -14,6 +14,8 @@ public:
 	{
 		bool Val = false;
 
+		EPropertyType GetType() const override { return EPropertyType::BoolProperty; }
+
 		// Runtime/CoreUObject/Public/UObject/UnrealType.h: FBoolProperty::GetPropertyValue.
 		bool IsAcceptableType(const FPropertyValueType& Type) const override
 		{

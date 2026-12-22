@@ -135,6 +135,7 @@
     <ClCompile Include="Unreal\Misc\Encryption\EncryptionKeyManager.cpp" />
     <ClCompile Include="Unreal\Misc\Encryption\EncryptionKeyManager.ixx" />
     <ClCompile Include="Unreal\Misc\Guid.ixx" />
+    <ClCompile Include="Unreal\Misc\Unicode.ixx" />
     <ClCompile Include="Unreal\Misc\Hashing\CityHash.cpp" />
     <ClCompile Include="Unreal\Core\Class.cpp" />
     <ClCompile Include="Unreal\Misc\Compression\GlobalCompression.cpp" />

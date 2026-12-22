@@ -29,6 +29,18 @@ public:
 	{
 	}
 
+	// CPakParser lets objects in one package point at each other without a reference count, so the package can be freed.
+	// Copying an unowned pointer costs no atomic operation. No Unreal equivalent.
+	__forceinline static TObjectPtr Unowned(ObjectType* Object)
+	{
+		return TSharedPtr<ObjectType>(TSharedPtr<void>(), Object);
+	}
+
+	__forceinline bool IsUnowned() const
+	{
+		return Val && !Val.use_count();
+	}
+
 	__forceinline TObjectPtr operator=(TSharedPtr<ObjectType> Other)
 	{
 		Val = Other;
