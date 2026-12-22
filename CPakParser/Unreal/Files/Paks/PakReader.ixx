@@ -64,11 +64,13 @@ class FPakReader : public FArchive
 	TSharedPtr<FPakFile> Pak;
 	FPakEntry Entry;
 	bool bCompressed;
+	bool bValid = true;
 
 public:
 
 	FPakReader(TSharedPtr<FPakFile> PakFile, FPakEntry InEntry, FEncryptionKeyManager& EncryptionKeyManager);
 
+	bool IsValid() override { return bValid; }
 	virtual void Seek(int64_t InPos) override;
 	virtual int64_t Tell() override;
 	virtual int64_t TotalSize() override;
@@ -76,6 +78,6 @@ public:
 
 private:
 
-	void SerializeInternal(void* V, int64_t Length);
-	void SerializeInternalCompressed(void* V, int64_t Length);
+	bool SerializeInternal(void* V, int64_t Length);
+	bool SerializeInternalCompressed(void* V, int64_t Length);
 };

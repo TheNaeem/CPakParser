@@ -47,7 +47,8 @@ int64_t FCompression::CompressMemoryBound(const std::string& FormatName, int32_t
 	
 }
 
-void FCompression::DecompressMemory(const std::string& FormatName, void* UncompressedBuffer, int32_t UncompressedSize, const void* CompressedBuffer, int32_t CompressedSize)
+// Runtime/Core/Private/Misc/Compression.cpp: FCompression::UncompressMemory.
+bool FCompression::DecompressMemory(const std::string& FormatName, void* UncompressedBuffer, int32_t UncompressedSize, const void* CompressedBuffer, int32_t CompressedSize)
 {
 	if (FormatName == "Zlib")
 	{
@@ -63,6 +64,8 @@ void FCompression::DecompressMemory(const std::string& FormatName, void* Uncompr
 	}
 	else if (FormatName == "Oodle")
 	{
-		Oodle::Decompress(CompressedBuffer, CompressedSize, UncompressedBuffer, UncompressedSize);
+		return Oodle::Decompress(CompressedBuffer, CompressedSize, UncompressedBuffer, UncompressedSize);
 	}
+
+	return false;
 }

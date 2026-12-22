@@ -1,7 +1,10 @@
 module;
 
 #include "Core/Defines.h"
-#include <future>
+#include <algorithm>
+#include <atomic>
+#include <execution>
+#include <memory>
 
 module CPakParser.Paks.PakReader;
 
@@ -12,130 +15,16 @@ import CPakParser.Paks.PakEntry;
 import CPakParser.Paks.PakFile;
 import CPakParser.Paks.PakInfo;
 
-// TODO: 
-/*
-* I spent quite a bit of time thinking about how to approach handling decompression buffers in an efficient way.
-* I concluded that what UE already had implemented is pretty well thought out and already gets the job done.
-* So, I'll just do exactly what they do for now. This should be revisited in the future though.
-*/
-
-struct FCompressionScratchBuffers
-{
-	FCompressionScratchBuffers()
-		: TempBufferSize(0)
-		, ScratchBufferSize(0)
-		, LastPakEntryOffset(-1)
-		, LastDecompressedBlock(0xFFFFFFFF)
-		, Next(nullptr)
-	{}
-
-	int64_t	TempBufferSize;
-	TUniquePtr<uint8_t[]> TempBuffer;
-	int64_t	ScratchBufferSize;
-	TUniquePtr<uint8_t[]> ScratchBuffer;
-
-	int64_t LastPakEntryOffset;
-	int64_t LastDecompressedBlock;
-
-	FCompressionScratchBuffers* Next;
-
-	void EnsureBufferSpace(int64_t CompressionBlockSize, int64_t ScrachSize)
-	{
-		if (TempBufferSize < CompressionBlockSize)
-		{
-			TempBufferSize = CompressionBlockSize;
-			TempBuffer = std::make_unique<uint8_t[]>(TempBufferSize);
-		}
-
-		if (ScratchBufferSize < ScrachSize)
-		{
-			ScratchBufferSize = ScrachSize;
-			ScratchBuffer = std::make_unique<uint8_t[]>(ScratchBufferSize);
-		}
-	}
-};
-
-class FCompressionScratchBuffersStack
-{
-public:
-
-	FCompressionScratchBuffersStack()
-		: bFirstInUse(false)
-		, RecursionList(nullptr)
-	{}
-
-private:
-
-	static __forceinline FCompressionScratchBuffersStack& Get()
-	{
-		static FCompressionScratchBuffersStack Inst;
-		return Inst;
-	}
-
-	static FCompressionScratchBuffers* Acquire()
-	{
-		if (!Get().bFirstInUse)
-		{
-			Get().bFirstInUse = true;
-			return &Get().First;
-		}
-
-		FCompressionScratchBuffers* Top = new FCompressionScratchBuffers;
-		Top->Next = Get().RecursionList;
-		Get().RecursionList = Top;
-
-		return Top;
-	}
-
-	static void Release(FCompressionScratchBuffers* Top)
-	{
-		if (!Get().RecursionList)
-		{
-			Get().bFirstInUse = false;
-			return;
-		}
-
-		Get().RecursionList = Top->Next;
-		delete Top;
-	}
-
-	bool bFirstInUse;
-	FCompressionScratchBuffers First;
-	FCompressionScratchBuffers* RecursionList;
-
-	friend class FScopedCompressionScratchBuffers;
-};
-
-class FScopedCompressionScratchBuffers
-{
-public:
-	FScopedCompressionScratchBuffers()
-		: Inner(FCompressionScratchBuffersStack::Acquire())
-	{}
-
-	~FScopedCompressionScratchBuffers()
-	{
-		FCompressionScratchBuffersStack::Release(Inner);
-	}
-
-	FCompressionScratchBuffers* operator->() const
-	{
-		return Inner;
-	}
-
-private:
-	FCompressionScratchBuffers* Inner;
-};
-
+// Runtime/PakFile/Private/IPlatformFilePak.cpp: FPakCompressedReaderPolicy::FPakCompressedReaderPolicy.
 template <typename T>
 FPakReader<T>::FPakReader(TSharedPtr<FPakFile> PakFile, FPakEntry InEntry, FEncryptionKeyManager& EncryptionKeyManager) :
 	KeyManager(EncryptionKeyManager),
-	Pak(PakFile),
-	Entry(InEntry),
-	bCompressed(InEntry.CompressionMethodIndex != 0 && PakFile->GetInfo().Version >= FPakInfo::PakFile_Version_CompressionEncryption),
-	ReadPos(0)
+	ReadPos(0),
+	Pak(std::move(PakFile)),
+	Entry(std::move(InEntry)),
+	bCompressed(Entry.CompressionMethodIndex != 0 && Pak->GetInfo().Version >= FPakInfo::PakFile_Version_CompressionEncryption)
 {
-	OffsetToFile = InEntry.Offset + InEntry.GetSerializedSize(PakFile->GetInfo().Version);
+	OffsetToFile = Entry.Offset + Entry.GetSerializedSize(Pak->GetInfo().Version);
 }
 
 template <typename T>
@@ -156,8 +45,9 @@ void FPakReader<T>::Seek(int64_t InPos)
 	ReadPos = InPos;
 }
 
+// Runtime/PakFile/Private/IPlatformFilePak.cpp: FPakFileHandle::Read.
 template <typename Encryption>
-void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
+bool FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 {
 	const auto& Info = Pak->GetInfo();
 	const constexpr int64_t Alignment = (int64_t)Encryption::Alignment;
@@ -165,6 +55,7 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 	uint8_t TempBuffer[Alignment];
 
 	auto Reader = Pak->GetSharedReader();
+	if (!Reader) return false;
 
 	if (Encryption::AlignReadRequest(ReadPos) != ReadPos)
 	{
@@ -174,6 +65,7 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 
 		Reader->Seek(OffsetToFile + Start);
 		Reader->Serialize(TempBuffer, Alignment);
+		if (!Reader->IsValid()) return false;
 
 		Encryption::DecryptBlock(TempBuffer, Alignment, Info, KeyManager, Entry.EncryptionIV, Start);
 		memcpyfst(V, TempBuffer + Offset, CopySize);
@@ -189,6 +81,7 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 
 	int64_t CopySize = Length & AlignmentMask;
 	Reader->Serialize(V, CopySize);
+	if (!Reader->IsValid()) return false;
 	Encryption::DecryptBlock(static_cast<uint8_t*>(V), CopySize, Info, KeyManager, Entry.EncryptionIV, ReadPos);
 	Length -= CopySize;
 	V = (void*)((uint8_t*)V + CopySize);
@@ -196,140 +89,106 @@ void FPakReader<Encryption>::SerializeInternal(void* V, int64_t Length)
 	if (Length > 0)
 	{
 		Reader->Serialize(TempBuffer, Alignment);
+		if (!Reader->IsValid()) return false;
 		Encryption::DecryptBlock(TempBuffer, Alignment, Info, KeyManager, Entry.EncryptionIV, ReadPos + CopySize);
 		memcpyfst(V, TempBuffer, Length);
 	}
+	return true;
 }
 
-// TODO: this. its uneccesary if we're just gonna decompress the whole thing at once and serialize from memory. 
+// Runtime/PakFile/Private/IPlatformFilePak.cpp: FPakCompressedReaderPolicy::Serialize.
 template <typename Encryption>
-void FPakReader<Encryption>::SerializeInternalCompressed(void* V, int64_t Length)
+bool FPakReader<Encryption>::SerializeInternalCompressed(void* V, int64_t Length)
 {
-	auto DoDecompression = [this](
-		const std::string CompressionFormat,
-		uint8_t* CompressedBuffer,
-		int32_t CompressedSize,
-		uint8_t* DecompressedBuffer,
-		int32_t DecompressedSize,
-		int64_t EncryptionOffset,
-		int64_t	CopyOffset,
-		int64_t CopyLength,
-		void* CopyOut)
-	{
-		int64_t EncryptedSize = Encryption::AlignReadRequest(CompressedSize);
+	const auto& Info = Pak->GetInfo();
+	const auto& Blocks = Entry.CompressionBlocks;
+	const int64_t BlockSize = Entry.CompressionBlockSize;
+	if (!BlockSize || BlockSize > MAX_int32 || Entry.CompressionMethodIndex >= Info.CompressionMethods.size())
+		return false;
 
-		Encryption::DecryptBlock(CompressedBuffer, EncryptedSize, Pak->GetInfo(), KeyManager, Entry.EncryptionIV, EncryptionOffset);
-		FCompression::DecompressMemory(CompressionFormat, DecompressedBuffer, DecompressedSize, CompressedBuffer, CompressedSize);
-
-		if (CopyOut)
-			memcpyfst(CopyOut, DecompressedBuffer + CopyOffset, CopyLength);
-	};
-
-	const auto CompressionBlockSize = Entry.CompressionBlockSize;
-	auto CompressionBlockIndex = ReadPos / CompressionBlockSize;
-	int64_t DirectCopyStart = ReadPos % Entry.CompressionBlockSize;
-	FScopedCompressionScratchBuffers ScratchSpace;
-	uint8_t* WorkingBuffers[2];
-	std::future<void> DecompressionTask;
-
-	auto CompressionMethod = Pak->GetInfo().GetCompressionMethod(Entry.CompressionMethodIndex);
-
-	auto WorkingBufferRequiredSize = FCompression::GetMaximumCompressedSize(CompressionMethod, CompressionBlockSize);
-	WorkingBufferRequiredSize = Encryption::AlignReadRequest(WorkingBufferRequiredSize);
-	ScratchSpace->EnsureBufferSpace(CompressionBlockSize, WorkingBufferRequiredSize * 2);
+	const auto& CompressionMethod = Info.CompressionMethods[Entry.CompressionMethodIndex];
+	const auto MaxCompressedSize = std::min<int64_t>(FCompression::GetMaximumCompressedSize(CompressionMethod, int32_t(BlockSize)), MAX_int32);
+	const auto BaseOffset = Info.HasRelativeCompressedChunkOffsets() ? Entry.Offset : 0;
+	const auto ReadEnd = ReadPos + Length;
+	const auto EndBlock = size_t((ReadEnd - 1) / BlockSize) + 1;
+	if (EndBlock > Blocks.size())
+		return false;
 
 	auto PakReader = Pak->GetSharedReader();
-	bool bIsDecompressing = false;
-	const bool bExistingScratchBufferValid = ScratchSpace->TempBufferSize >= CompressionBlockSize;
+	if (!PakReader) return false;
 
-	WorkingBuffers[0] = ScratchSpace->ScratchBuffer.get();
-	WorkingBuffers[1] = ScratchSpace->ScratchBuffer.get() + WorkingBufferRequiredSize;
-
-	while (Length > 0)
+	TUniquePtr<uint8_t[]> Stored;
+	int64_t StoredCapacity = 0;
+	for (auto BlockIndex = size_t(ReadPos / BlockSize); BlockIndex < EndBlock;)
 	{
-		const FPakCompressedBlock& Block = Entry.CompressionBlocks[CompressionBlockIndex];
-
-		int64_t Pos = CompressionBlockIndex * CompressionBlockSize;
-		int64_t CompressedBlockSize = Block.CompressedEnd - Block.CompressedStart;
-		int64_t UncompressedBlockSize = std::min(Entry.UncompressedSize - Pos, (int64_t)Entry.CompressionBlockSize);
-
-		int64_t ReadSize = Encryption::AlignReadRequest(CompressedBlockSize);
-		int64_t WriteSize = std::min(UncompressedBlockSize - DirectCopyStart, Length);
-
-		auto NextIteration = [&]()
+		// Blocks are normally stored back to back. Fetching them as one run saves a read per block,
+		// and lets a manifest-backed pak download the BuildPatch chunks under the run in parallel.
+		constexpr int64_t MaxRunSize = 8 << 20;
+		const auto RunStart = Blocks[BlockIndex].CompressedStart;
+		if (RunStart < 0) return false;
+		int64_t RunSize = 0;
+		auto RunEnd = BlockIndex;
+		for (; RunEnd < EndBlock; ++RunEnd)
 		{
-			V = (void*)((uint8_t*)V + WriteSize);
-			Length -= WriteSize;
-			DirectCopyStart = 0;
-			++CompressionBlockIndex;
-		};
-
-		const bool bCurrentScratchTempBufferValid =
-			bExistingScratchBufferValid && !bIsDecompressing
-			&& (ScratchSpace->LastPakEntryOffset == Entry.Offset)
-			&& (ScratchSpace->LastDecompressedBlock == CompressionBlockIndex)
-			&& !(DirectCopyStart == 0 && Length >= CompressionBlockSize);
-
-		if (bCurrentScratchTempBufferValid)
-		{
-			memcpyfst(V, ScratchSpace->TempBuffer.get() + DirectCopyStart, WriteSize);
-			NextIteration();
-			continue;
+			const auto& Block = Blocks[RunEnd];
+			const auto CompressedSize = Block.CompressedEnd - Block.CompressedStart;
+			if (CompressedSize <= 0 || CompressedSize > MaxCompressedSize) return false;
+			const auto StoredSize = Encryption::AlignReadRequest(CompressedSize);
+			if (RunSize && (Block.CompressedStart != RunStart + RunSize || RunSize + StoredSize > MaxRunSize))
+				break;
+			RunSize += StoredSize;
 		}
 
-		auto BlockOffset = Block.CompressedStart + (Pak->GetInfo().HasRelativeCompressedChunkOffsets() ? Entry.Offset : 0);
-		PakReader->Seek(BlockOffset);
-		PakReader->Serialize(WorkingBuffers[CompressionBlockIndex & 1], ReadSize);
-
-		if (bIsDecompressing)
+		if (StoredCapacity < RunSize)
 		{
-			DecompressionTask.get();
-			bIsDecompressing = false;
+			Stored = std::make_unique_for_overwrite<uint8_t[]>(RunSize);
+			StoredCapacity = RunSize;
 		}
+		PakReader->Seek(BaseOffset + RunStart);
+		PakReader->Serialize(Stored.get(), RunSize);
+		if (!PakReader->IsValid()) return false;
+		Encryption::DecryptBlock(Stored.get(), RunSize, Info, KeyManager, Entry.EncryptionIV, BaseOffset + RunStart - OffsetToFile);
 
-		bool bCopy = DirectCopyStart != 0 || Length < CompressionBlockSize;
+		// Each block fills its own part of the output, so a run decompresses in parallel.
+		std::atomic<bool> bDecompressed = true;
+		std::for_each(std::execution::par, Blocks.data() + BlockIndex, Blocks.data() + RunEnd, [&](const FPakCompressedBlock& Block)
+		{
+			const auto RawStart = (&Block - Blocks.data()) * BlockSize;
+			const auto RawSize = std::min(Entry.UncompressedSize - RawStart, BlockSize);
+			const auto CopyStart = std::max(ReadPos, RawStart);
+			const auto CopySize = std::min(ReadEnd, RawStart + RawSize) - CopyStart;
+			auto* Out = static_cast<uint8_t*>(V) + (CopyStart - ReadPos);
 
-		ScratchSpace->LastDecompressedBlock = bCopy ? CompressionBlockIndex : 0xFFFFFFFF;
-		ScratchSpace->LastPakEntryOffset = bCopy ? Entry.Offset : -1;
-
-		DecompressionTask = std::async(std::launch::async, DoDecompression,
-			CompressionMethod,
-			WorkingBuffers[CompressionBlockIndex & 1],
-			CompressedBlockSize,
-			bCopy ? ScratchSpace->TempBuffer.get() : static_cast<uint8_t*>(V),
-			UncompressedBlockSize,
-			BlockOffset - OffsetToFile,
-			DirectCopyStart,
-			WriteSize,
-			bCopy ? V : nullptr);
-
-		bIsDecompressing = true;
-		NextIteration();
+			TUniquePtr<uint8_t[]> Partial;
+			if (CopySize != RawSize)
+				Partial = std::make_unique_for_overwrite<uint8_t[]>(RawSize);
+			auto* Raw = Partial ? Partial.get() : Out;
+			if (!FCompression::DecompressMemory(CompressionMethod, Raw, int32_t(RawSize),
+				Stored.get() + (Block.CompressedStart - RunStart), int32_t(Block.CompressedEnd - Block.CompressedStart)))
+				bDecompressed = false;
+			else if (Partial)
+				memcpyfst(Out, Raw + (CopyStart - RawStart), CopySize);
+		});
+		if (!bDecompressed) return false;
+		BlockIndex = RunEnd;
 	}
-
-	if (bIsDecompressing)
-		DecompressionTask.get();
+	return true;
 }
 
+// Runtime/PakFile/Private/IPlatformFilePak.cpp: FPakFileHandle::Read.
 template <typename T>
 void FPakReader<T>::Serialize(void* V, int64_t Length)
 {
-	if (TotalSize() < (ReadPos + Length))
+	if (!bValid || ReadPos < 0 || Length < 0 || Length > TotalSize() - ReadPos)
 	{
+		bValid = false;
 		return;
 	}
+	if (!Length) return;
 
-	auto PosCopy = ReadPos;
-
-	if (bCompressed)
-	{
-		SerializeInternalCompressed(V, Length);
-		ReadPos = PosCopy + Length;
-		return;
-	}
-	
-	SerializeInternal(V, Length);
-	ReadPos = PosCopy + Length;
+	const auto Start = ReadPos;
+	bValid = bCompressed ? SerializeInternalCompressed(V, Length) : SerializeInternal(V, Length);
+	ReadPos = bValid ? Start + Length : Start;
 }
 
 template class FPakReader<FPakNoEncryption>;
