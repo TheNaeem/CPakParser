@@ -43,12 +43,22 @@ public:
 
 	inline FArchive &operator<<(UClassPtr &Value)
 	{
-		return *this << reinterpret_cast<UObjectPtr &>(Value);
+		return SerializeObjectAs(Value);
 	}
 
 	inline FArchive &operator<<(UStructPtr &Value)
 	{
-		return *this << reinterpret_cast<UObjectPtr &>(Value);
+		return SerializeObjectAs(Value);
+	}
+
+	// Runtime/CoreUObject/Public/UObject/ObjectPtr.h: an object of another type, such as an unloaded blueprint struct, reads as null.
+	template <typename T>
+	FArchive &SerializeObjectAs(TObjectPtr<T> &Value)
+	{
+		UObjectPtr Object;
+		*this << Object;
+		Value = Object.As<T>();
+		return *this;
 	}
 
 	virtual FArchive &operator<<(FName &Value)
@@ -82,6 +92,7 @@ public:
 			return Ar;
 		}
 
+		Ar.CheckCount(ArrayNum);
 		InArray.resize(ArrayNum);
 
 		for (auto i = 0; i < InArray.size(); i++)
@@ -108,6 +119,7 @@ public:
 	template <typename T>
 	FArchive &BulkSerializeArray(std::vector<T> &InArray, int32_t Count)
 	{
+		CheckCount(Count, sizeof(T));
 		InArray.resize(Count);
 
 		this->Serialize(InArray.data(), Count * sizeof(T));
@@ -164,6 +176,9 @@ public:
 		auto Offset = Tell();
 		return Offset >= 0 && Bytes >= 0 && Bytes <= TotalSize() - Offset;
 	}
+
+	// CPakParser throws on a serialized count that the rest of the archive cannot hold, before allocating for it. No Unreal equivalent.
+	void CheckCount(int64_t Count, int64_t MinElementSize = 1);
 
 	bool ReadString(std::string& Value);
 

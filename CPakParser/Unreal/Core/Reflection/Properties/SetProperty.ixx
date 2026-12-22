@@ -6,7 +6,6 @@ export module CPakParser.Reflection.SetProperty;
 
 import CPakParser.Core;
 // CPakParser stores decoded container entries and reports invalid counts. No Unreal equivalent.
-import <stdexcept>;
 import <vector>;
 
 export class FSetProperty : public FProperty
@@ -53,16 +52,14 @@ public:
 		auto Ret = std::make_unique<Value>();
 		int32_t NumToRemove = 0;
 		Ar << NumToRemove;
-		if (NumToRemove < 0)
-			throw std::runtime_error("Invalid property set removal count");
+		Ar.CheckCount(NumToRemove);
 
 		for (; NumToRemove > 0; --NumToRemove)
 			ElementType->Serialize(Ar);
 
 		int32_t NumEntries = 0;
 		Ar << NumEntries;
-		if (NumEntries < 0)
-			throw std::runtime_error("Invalid property set entry count");
+		Ar.CheckCount(NumEntries);
 
 		Ret->Set.resize(NumEntries);
 		for (auto& Element : Ret->Set)

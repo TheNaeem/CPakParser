@@ -46,7 +46,7 @@ struct FUnversionedHeader
 
 		while (true)
 		{
-			uint16_t Packed;
+			uint16_t Packed = 0;
 			Ar << Packed;
 
 			FFragment Fragment(Packed);
@@ -62,6 +62,10 @@ struct FUnversionedHeader
 			if (Fragment.bIsLast)
 				break;
 		}
+
+		// Runtime/CoreUObject/Private/Serialization/UnversionedPropertySerialization.cpp: FUnversionedHeaderBuilder::Finalize trims empty trailing fragments.
+		if (Header.Fragments.size() > 1 && Header.Fragments.back().ValueNum == 0)
+			throw std::runtime_error("Invalid unversioned property header");
 
 		if (ZeroMaskNum)
 		{

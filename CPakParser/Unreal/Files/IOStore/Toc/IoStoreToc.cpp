@@ -48,6 +48,14 @@ public:
 
 	FArchive& operator<<(FName& Name) override;
 
+	// Runtime/Core/Public/Serialization/MemoryReader.h: FMemoryReaderView::Serialize sets an error when data runs out.
+	void Serialize(void* Data, int64_t Num) override
+	{
+		if (!CanRead(Num))
+			throw std::runtime_error("Read past the end of the export");
+		FMemoryReader::Serialize(Data, Num);
+	}
+
 	// Runtime/CoreUObject/Private/Serialization/AsyncLoading2.cpp: FExportArchive::SerializeBulkData.
 	bool SerializeBulkData(uint64_t& Size, std::function<bool(uint8_t*)>& ReadPayload, int32_t ElementSize) override;
 

@@ -1,6 +1,7 @@
 module;
 
 #include "Core/Defines.h"
+#include <stdexcept>
 #include <string>
 
 module CPakParser.Core;
@@ -19,6 +20,13 @@ FArchive& operator<<(FArchive& Ar, FPackageFileVersion& Version)
 	Ar.Serialize(&Version.FileVersionUE4, sizeof(__int32) * 2);
 
 	return Ar;
+}
+
+// CPakParser reports invalid serialized data with exceptions. No Unreal equivalent.
+void FArchive::CheckCount(int64_t Count, int64_t MinElementSize)
+{
+	if (Count < 0 || !CanRead(Count * MinElementSize))
+		throw std::runtime_error("Invalid serialized count " + std::to_string(Count));
 }
 
 bool FArchive::ReadString(std::string& Value)
@@ -59,6 +67,8 @@ FArchive& operator<<(FArchive& Ar, std::string& InString)
 	if (bLoadUnicodeChar) SaveNum = -SaveNum;
 
 	if (!SaveNum) return Ar;
+
+	Ar.CheckCount(SaveNum, bLoadUnicodeChar ? sizeof(wchar_t) : 1);
 
 	if (bLoadUnicodeChar)
 	{

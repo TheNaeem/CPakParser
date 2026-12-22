@@ -6,8 +6,6 @@ export module CPakParser.Reflection.ArrayProperty;
 
 export import CPakParser.Core;
 import <vector>;
-// CPakParser reports invalid array counts with exceptions. No Unreal equivalent.
-import <stdexcept>;
 
 export class FArrayProperty : public FProperty
 {
@@ -50,8 +48,7 @@ public:
 			// Runtime/CoreUObject/Private/UObject/PropertyArray.cpp: FArrayProperty::SerializeItem.
 			int32_t ArrayCount = 0;
 			Ar << ArrayCount;
-			if (ArrayCount < 0)
-				throw std::runtime_error("Invalid property array count");
+			Ar.CheckCount(ArrayCount);
 
 			Ret->Array.resize(ArrayCount);
 

@@ -6,7 +6,6 @@ export module CPakParser.Reflection.MapProperty;
 
 import CPakParser.Core;
 // CPakParser stores decoded container entries and reports invalid counts. No Unreal equivalent.
-import <stdexcept>;
 import <vector>;
 import <utility>;
 
@@ -55,16 +54,14 @@ public:
 		auto Ret = std::make_unique<Value>();
 		int32_t NumToRemove = 0;
 		Ar << NumToRemove;
-		if (NumToRemove < 0)
-			throw std::runtime_error("Invalid property map removal count");
+		Ar.CheckCount(NumToRemove);
 
 		for (; NumToRemove > 0; --NumToRemove)
 			KeyType->Serialize(Ar);
 
 		int32_t NumEntries = 0;
 		Ar << NumEntries;
-		if (NumEntries < 0)
-			throw std::runtime_error("Invalid property map entry count");
+		Ar.CheckCount(NumEntries);
 
 		Ret->Entries.resize(NumEntries);
 		for (auto& [Key, Value] : Ret->Entries)
