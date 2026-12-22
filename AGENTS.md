@@ -20,7 +20,7 @@
 - `CPakParserTests` builds and runs on Windows x64 with the v145 toolset. The Fortnite smoke test mounts and indexes the game files, loads the `.usmap` mappings, and completes the full outfit sweep. A reported run loaded 3,019 `AthenaCosmeticItemDefinition` packages in 1,417.54 ms. That timing covers the package-loading loop.
 - The harness uses the `UE6_0` version setting. The parser handles Fortnite's IoStore TOC v11, Pak v15, and updated Zen packages, with `.usmap`-backed unversioned property serialization in place.
 - Native struct handling is partial. Texture platform-data parsing is started, and bulk payload serialization is a stub.
-- `CPakParserDLL` exposes loading, properties, native structs and texture decoding through a C API, and `CPakParser.NET` wraps it for C#. Run `CPakParser.NET.Tests` from `CPakParserTests` to check both.
+- `CPakParserDLL` exposes single and bulk loading, properties, native structs and texture decoding through a C API, and `CPakParser.NET` wraps it for C#. Run `CPakParser.NET.Tests` from `CPakParserTests` to check both.
 
 ## Checklist
 

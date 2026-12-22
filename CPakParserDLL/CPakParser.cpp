@@ -202,6 +202,42 @@ CPakStatus dataminer_load_file_package(CPakDataminer* This, const CPakFile* File
 	return Guard(CPAK_ERROR, [&] { return Return(Get(This).LoadPackage(Get(File)), OutHandle, OutPackage); });
 }
 
+// Load takes the paths and returns the objects that loaded.
+template <typename Function>
+static CPakStatus LoadMany(const CPakString* Paths, size_t Count, CPakLoaded* OutLoaded, size_t* OutCount, Function&& Load)
+{
+	*OutCount = 0;
+	return Guard(CPAK_ERROR, [&]
+	{
+		std::vector<std::string> PathStrings;
+		PathStrings.reserve(Count);
+		for (size_t i = 0; i < Count; i++)
+			PathStrings.push_back(ToString(Paths[i].Data, Paths[i].Length));
+		for (auto& Object : Load(PathStrings))
+		{
+			auto& Loaded = OutLoaded[*OutCount];
+			Return(std::move(Object), &Loaded.Handle, &Loaded.Object);
+			++*OutCount;
+		}
+		return CPAK_OK;
+	});
+}
+
+CPakStatus dataminer_load_objects(CPakDataminer* This, const CPakString* Paths, size_t Count, CPakLoaded* OutLoaded, size_t* OutCount)
+{
+	return LoadMany(Paths, Count, OutLoaded, OutCount, [&](auto& PathStrings) { return Get(This).LoadObjects(PathStrings); });
+}
+
+CPakStatus dataminer_load_textures(CPakDataminer* This, const CPakString* Paths, size_t Count, CPakLoaded* OutLoaded, size_t* OutCount)
+{
+	return LoadMany(Paths, Count, OutLoaded, OutCount, [&](auto& PathStrings) { return Get(This).LoadObjects<UTexture2D>(PathStrings); });
+}
+
+CPakStatus dataminer_load_packages(CPakDataminer* This, const CPakString* Paths, size_t Count, CPakLoaded* OutLoaded, size_t* OutCount)
+{
+	return LoadMany(Paths, Count, OutLoaded, OutCount, [&](auto& PathStrings) { return Get(This).LoadPackages(PathStrings); });
+}
+
 void handle_release(CPakHandle* Handle)
 {
 	delete reinterpret_cast<UObjectPtr*>(Handle);

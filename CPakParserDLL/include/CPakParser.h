@@ -77,6 +77,18 @@ typedef struct CPakMapEntry
 	const CPakValue* Value;
 } CPakMapEntry;
 
+typedef struct CPakString
+{
+	const char* Data;
+	size_t Length;
+} CPakString;
+
+typedef struct CPakLoaded
+{
+	CPakHandle* Handle; // Release each one with handle_release
+	const CPakObject* Object;
+} CPakLoaded;
+
 /* ERRORS */
 
 // The last error on this thread. Valid until the next failing call on this thread.
@@ -116,6 +128,15 @@ CPAKPARSERDLL_API CPakStatus dataminer_load_package(CPakDataminer* This, const c
 CPAKPARSERDLL_API CPakStatus dataminer_load_file_package(CPakDataminer* This, const CPakFile* File,
 	CPakHandle** OutHandle, const CPakObject** OutPackage);
 CPAKPARSERDLL_API void handle_release(CPakHandle* Handle);
+
+// These load many paths in parallel. OutLoaded needs room for Count entries, and OutCount receives how many loaded.
+// The results keep the order of the paths. A path that fails is logged, if logging is on, and left out.
+CPAKPARSERDLL_API CPakStatus dataminer_load_objects(CPakDataminer* This, const CPakString* Paths, size_t Count,
+	CPakLoaded* OutLoaded, size_t* OutCount);
+CPAKPARSERDLL_API CPakStatus dataminer_load_textures(CPakDataminer* This, const CPakString* Paths, size_t Count,
+	CPakLoaded* OutLoaded, size_t* OutCount);
+CPAKPARSERDLL_API CPakStatus dataminer_load_packages(CPakDataminer* This, const CPakString* Paths, size_t Count,
+	CPakLoaded* OutLoaded, size_t* OutCount);
 
 // The raw bytes of a file. The path includes its extension.
 CPAKPARSERDLL_API CPakStatus dataminer_read_file(CPakDataminer* This, const char* Path, size_t PathLength, CPakBuffer** OutBuffer);

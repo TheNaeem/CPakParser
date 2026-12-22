@@ -2,6 +2,7 @@ module;
 
 #include "Core/Defines.h"
 #include "parallel_hashmap/phmap.h"
+#include <functional>
 #include <future>
 #include <span>
 #include <stdexcept>
@@ -58,6 +59,9 @@ private:
 	void InitializeOnDemand();
 
 	void SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISerializableFile> OutFile);
+
+	// Calls Load with every index in parallel, and logs the paths it returns false or throws for.
+	void LoadInParallel(const std::vector<std::string>& Paths, const std::function<bool(size_t)>& Load);
 
 public:
 
@@ -147,6 +151,24 @@ public:
 		auto State = FExportState::ForObject<T>(ExportName);
 		auto Package = LoadPackage(Entry, State);
 		return Package ? Package->GetFirstExport().As<T>() : nullptr;
+	}
+
+	// CPakParser loads many paths in parallel. The results keep the order of the paths, and a path that fails is logged and
+	// left out. No Unreal equivalent.
+	std::vector<UPackagePtr> LoadPackages(const std::vector<std::string>& Paths);
+
+	// Each path selects its export, as in LoadObject. No Unreal equivalent.
+	template <typename T = UObject>
+	std::vector<TObjectPtr<T>> LoadObjects(const std::vector<std::string>& Paths)
+	{
+		std::vector<TObjectPtr<T>> Objects(Paths.size());
+		LoadInParallel(Paths, [&](size_t Index)
+		{
+			Objects[Index] = LoadObject<T>(Paths[Index]);
+			return static_cast<bool>(Objects[Index]);
+		});
+		std::erase_if(Objects, [](const TObjectPtr<T>& Object) { return !Object; });
+		return Objects;
 	}
 
 	// CPakParser transfers the owned path and package into the optional load. No Unreal equivalent.

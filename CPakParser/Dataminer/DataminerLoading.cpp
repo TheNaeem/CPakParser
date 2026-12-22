@@ -1,7 +1,11 @@
 module;
 
 #include "Core/Defines.h"
+#include "Misc/Multithreading/Lock.h"
 #include "parallel_hashmap/phmap.h"
+#include <algorithm>
+#include <execution>
+#include <functional>
 #include <future>
 
 // CPakParser module ownership. No Unreal equivalent.
@@ -34,6 +38,40 @@ void Dataminer::SerializeFileInternal(FGameFilePath& FilePath, TSharedPtr<ISeria
 		return;
 
 	OutFile->Serialize(*Reader);
+}
+
+// CPakParser loads many paths in parallel. No Unreal equivalent.
+void Dataminer::LoadInParallel(const std::vector<std::string>& Paths, const std::function<bool(size_t)>& Load)
+{
+	std::mutex LogCritSection;
+	std::for_each(std::execution::par, Paths.begin(), Paths.end(), [&](const std::string& Path)
+	{
+		try
+		{
+			if (Load(&Path - Paths.data()))
+				return;
+			SCOPE_LOCK(LogCritSection);
+			LogError("Could not find %s", Path.c_str());
+		}
+		catch (const std::exception& Error) // An exception leaving a parallel algorithm would terminate the process
+		{
+			SCOPE_LOCK(LogCritSection);
+			LogError("Could not load %s: %s", Path.c_str(), Error.what());
+		}
+	});
+}
+
+// CPakParser loads many packages in parallel. No Unreal equivalent.
+std::vector<UPackagePtr> Dataminer::LoadPackages(const std::vector<std::string>& Paths)
+{
+	std::vector<UPackagePtr> Packages(Paths.size());
+	LoadInParallel(Paths, [&](size_t Index)
+	{
+		Packages[Index] = LoadPackage(FGameFilePath(Paths[Index]));
+		return static_cast<bool>(Packages[Index]);
+	});
+	std::erase_if(Packages, [](const UPackagePtr& Package) { return !Package; });
+	return Packages;
 }
 
 UPackagePtr Dataminer::LoadPackage(FGameFilePath Path)

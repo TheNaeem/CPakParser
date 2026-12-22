@@ -39,6 +39,9 @@ internal static unsafe partial class Native
     [LibraryImport(Dll)] internal static partial Status dataminer_load_texture(nint miner, byte* path, nuint pathLength, nint* handle, nint* obj);
     [LibraryImport(Dll)] internal static partial Status dataminer_load_package(nint miner, byte* path, nuint pathLength, nint* handle, nint* obj);
     [LibraryImport(Dll)] internal static partial Status dataminer_load_file_package(nint miner, nint file, nint* handle, nint* obj);
+    [LibraryImport(Dll)] internal static partial Status dataminer_load_objects(nint miner, Utf8Path* paths, nuint count, Loaded* loaded, nuint* loadedCount);
+    [LibraryImport(Dll)] internal static partial Status dataminer_load_textures(nint miner, Utf8Path* paths, nuint count, Loaded* loaded, nuint* loadedCount);
+    [LibraryImport(Dll)] internal static partial Status dataminer_load_packages(nint miner, Utf8Path* paths, nuint count, Loaded* loaded, nuint* loadedCount);
     [LibraryImport(Dll)] internal static partial void handle_release(nint handle);
 
     [LibraryImport(Dll)] internal static partial Status dataminer_read_file(nint miner, byte* path, nuint pathLength, nint* buffer);
@@ -83,6 +86,20 @@ internal static unsafe partial class Native
     {
         public nint Key;
         public nint Value;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Utf8Path
+    {
+        public byte* Data;
+        public nuint Length;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Loaded
+    {
+        public nint Handle;
+        public nint Object;
     }
 
     internal static string ToString(byte* data, nuint length) => new((sbyte*)data, 0, (int)length, System.Text.Encoding.UTF8);

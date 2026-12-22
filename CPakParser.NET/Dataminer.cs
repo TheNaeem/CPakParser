@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace CPakParser;
 
@@ -128,6 +130,56 @@ public sealed unsafe class Dataminer : IDisposable
         GC.KeepAlive(this);
         utf8.Dispose();
         return Native.Check(status) ? new UPackage(handle, obj) : null;
+    }
+
+    /// <summary>
+    /// Loads many objects in parallel, each like LoadObject. The results keep the order of the paths. A path that fails is
+    /// logged, if logging is on, and left out. Dispose every result.
+    /// </summary>
+    public LoadedObject[] LoadObjects(IReadOnlyList<string> paths) =>
+        LoadMany(paths, &Native.dataminer_load_objects, (handle, obj) => new LoadedObject(handle, obj));
+
+    /// <summary>Loads many textures in parallel. Failures are handled as in LoadObjects.</summary>
+    public UTexture2D[] LoadTextures(IReadOnlyList<string> paths) =>
+        LoadMany(paths, &Native.dataminer_load_textures, (handle, obj) => new UTexture2D(handle, obj));
+
+    /// <summary>Loads every export of many packages in parallel. Failures are handled as in LoadObjects.</summary>
+    public UPackage[] LoadPackages(IReadOnlyList<string> paths) =>
+        LoadMany(paths, &Native.dataminer_load_packages, (handle, obj) => new UPackage(handle, obj));
+
+    private T[] LoadMany<T>(IReadOnlyList<string> paths,
+        delegate*<nint, Native.Utf8Path*, nuint, Native.Loaded*, nuint*, Status> load, Func<nint, nint, T> wrap)
+    {
+        var size = 0;
+        foreach (var path in paths)
+            size = checked(size + Encoding.UTF8.GetByteCount(path));
+
+        // One pinned block holds every path.
+        var utf8 = GC.AllocateUninitializedArray<byte>(size, pinned: true);
+        var arguments = new Native.Utf8Path[paths.Count];
+        var loaded = new Native.Loaded[paths.Count];
+        var offset = 0;
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var length = Encoding.UTF8.GetBytes(paths[i], utf8.AsSpan(offset));
+            arguments[i].Data = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(utf8)) + offset;
+            arguments[i].Length = (nuint)length;
+            offset += length;
+        }
+
+        nuint count;
+        Status status;
+        fixed (Native.Utf8Path* argumentData = arguments)
+        fixed (Native.Loaded* loadedData = loaded)
+            status = load(_handle.Pointer, argumentData, (nuint)arguments.Length, loadedData, &count);
+        GC.KeepAlive(utf8);
+        GC.KeepAlive(this);
+        Native.Check(status);
+
+        var results = new T[(int)count];
+        for (var i = 0; i < results.Length; i++)
+            results[i] = wrap(loaded[i].Handle, loaded[i].Object);
+        return results;
     }
 
     /// <summary>Reads the raw bytes of a file. The path includes its extension.</summary>

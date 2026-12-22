@@ -29,6 +29,8 @@ if (outfits == null)
 var checks = new Checks();
 var walker = new Walker(checks);
 string? iconPath = null;
+var paths = new List<string>();
+var exportCounts = new List<int>();
 var siblings = 0;
 foreach (var file in outfits)
 {
@@ -49,9 +51,32 @@ foreach (var file in outfits)
     checks.That(skin != null && skin.Name.Length > 0, "every outfit has a primary export");
     checks.That(package.FindExport(skin!.Name) != null, "the package holds the same export");
     iconPath ??= FindLargeIcon(skin);
+    paths.Add($"{Characters}{skin.Name}.{skin.Name}");
+    exportCounts.Add(package.GetExports().Count);
 }
 checks.That(siblings > 0, "references inside a package lead to loaded exports");
 walker.Report();
+
+// Bulk loads, with paths that fail at the start, middle and end
+var mixed = paths.ToList();
+mixed.Insert(0, "not a path");
+mixed.Insert(mixed.Count / 2, "/Game/Missing/Asset.Asset");
+mixed.Add(Characters + "Missing.Missing");
+var objects = core.LoadObjects(mixed);
+checks.That(objects.Select(obj => obj.Name).SequenceEqual(paths.Select(path => path[(path.LastIndexOf('.') + 1)..])),
+    "a bulk load returns every object in order and leaves out failures");
+var packages = core.LoadPackages(mixed);
+checks.That(packages.Select(package => package.GetExports().Count).SequenceEqual(exportCounts), "a bulk load returns whole packages in order");
+var icons = objects.Select(FindLargeIcon).OfType<string>().Take(100).ToArray();
+var textures = core.LoadTextures(icons);
+checks.That(textures.Length == icons.Length, "a bulk load returns every texture");
+using (var bulk = textures[0].Decode())
+using (var single = core.LoadTexture(icons[0]))
+using (var png = single!.Decode())
+    checks.That(bulk!.Span.SequenceEqual(png!.Span), "a texture from a bulk load decodes the same");
+checks.That(core.LoadObjects([]).Length == 0 && core.LoadPackages(["not a path"]).Length == 0, "a bulk load can return nothing");
+foreach (var loaded in objects.Concat(packages).Concat(textures))
+    loaded.Dispose();
 
 // Failures
 checks.That(core.LoadObject("/Game/Missing/Asset.Asset") == null, "a missing object is null");
