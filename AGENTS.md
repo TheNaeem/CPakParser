@@ -13,6 +13,7 @@
 - Extend the existing readers and serializers with focused changes. Put version-specific logic where the corresponding format is read. When a layout is unclear, check the relevant Unreal source, use CUE4Parse as a cross-check, and verify against actual asset bytes where possible.
 - Immediately before each changed code block, add a short comment pointing to the corresponding Unreal Engine source. Cite the UE-relative file path and the relevant function or type. If the block has no Unreal equivalent, say so briefly in the comment.
 - Preserve known working behavior. Compare performance on the same assets and equivalent decoded output.
+- Commit and push from the checkout Visual Studio opens. If a push comes from another checkout, sync the Visual Studio branch with the pushed commit and verify that pending local edits are preserved.
 
 ## Current state
 
