@@ -9,9 +9,13 @@ const string Characters = "FortniteGame/Plugins/GameFeatures/BRCosmetics/Content
 
 Dataminer.EnableLogging(false);
 Dataminer.UseOodle("oo2core_9_win64.dll");
-var core = new Dataminer(@"C:\Program Files\Epic Games\Fortnite\FortniteGame\Content\Paks");
+const string Paks = @"C:\Program Files\Epic Games\Fortnite\FortniteGame\Content\Paks";
+const string Key = "0xE75503474AFD1731E1D7B794C23CDBBE4B90F7030B2863CD246F07ABDD0B8CE3";
+var core = new Dataminer(Paks);
+var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+core.SetFileCallback(path => files.Add(path));
 core.SetVersionUE5(UE6_0);
-core.SubmitKey("0xE75503474AFD1731E1D7B794C23CDBBE4B90F7030B2863CD246F07ABDD0B8CE3");
+core.SubmitKey(Key);
 var mappings = core.LoadTypeMappingsAsync("mappings.usmap");
 if (!core.InitializeAndMount() || !await mappings)
 {
@@ -77,6 +81,27 @@ using (var png = single!.Decode())
 checks.That(core.LoadObjects([]).Length == 0 && core.LoadPackages(["not a path"]).Length == 0, "a bulk load can return nothing");
 foreach (var loaded in objects.Concat(packages).Concat(textures))
     loaded.Dispose();
+
+// File names, which are only available while mounting
+checks.That(paths.All(path => files.Contains($"../../../{path[..path.LastIndexOf('.')]}.uasset")), "mounting reports every outfit file");
+checks.That(files.All(path => path.StartsWith("../../../") && !path.Contains('\0') && !path.Contains('\uFFFD')), "reported paths are clean");
+using (var late = new Dataminer(Paks))
+{
+    var lateFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    late.SetFileCallback(path => lateFiles.Add(path));
+    GC.Collect(); // The callback has to survive this
+    late.InitializeAndMount();
+    var unlocked = lateFiles.Count;
+    checks.That(late.SubmitKey(Key) && lateFiles.Count > unlocked && lateFiles.SetEquals(files), "a late key reports the files it unlocks");
+}
+using (var throwing = new Dataminer(Paks))
+{
+    var calls = 0;
+    throwing.SetFileCallback(_ => { calls++; throw new InvalidOperationException(); });
+    checks.Throws<InvalidOperationException>(() => throwing.InitializeAndMount(), "an exception in the file callback reaches the caller");
+    throwing.SetFileCallback(null);
+    checks.That(throwing.SubmitKey(Key) && calls == 1, "a removed file callback is not called");
+}
 
 // Failures
 checks.That(core.LoadObject("/Game/Missing/Asset.Asset") == null, "a missing object is null");

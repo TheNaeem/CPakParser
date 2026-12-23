@@ -4,6 +4,7 @@ module;
 #include "Misc/Multithreading/Lock.h"
 #include "parallel_hashmap/phmap.h"
 #include <algorithm>
+#include <functional>
 
 // CPakParser module ownership. No Unreal equivalent.
 module CPakParser.Dataminer;
@@ -47,6 +48,13 @@ bool Dataminer::InitializeAndMount()
 		return false;
 	MountAllPakFiles();
 	return true;
+}
+
+// CPakParser reports file names while mounting. No Unreal equivalent.
+void Dataminer::SetFileCallback(std::function<void(const std::string&)> Callback)
+{
+	SCOPE_LOCK(MountCritSection);
+	Context->FilesManager.FileCallback = std::move(Callback);
 }
 
 bool Dataminer::SubmitKey(const char* AesKeyString, const char* GuidString)

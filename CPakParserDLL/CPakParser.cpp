@@ -1,6 +1,7 @@
 #include "parallel_hashmap/phmap.h"
 #include "include/CPakParser.h"
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -136,6 +137,18 @@ bool dataminer_initialize(CPakDataminer* This)
 bool dataminer_submit_key(CPakDataminer* This, const char* AesKey, const char* Guid)
 {
 	return Guard(false, [&] { return Get(This).SubmitKey(AesKey, Guid); });
+}
+
+bool dataminer_set_file_callback(CPakDataminer* This, CPakFileCallback Callback, void* Context)
+{
+	return Guard(false, [&]
+	{
+		std::function<void(const std::string&)> Function;
+		if (Callback)
+			Function = [=](const std::string& Path) { Callback(Context, Path.data(), Path.size()); };
+		Get(This).SetFileCallback(std::move(Function));
+		return true;
+	});
 }
 
 bool dataminer_load_type_mappings(CPakDataminer* This, const char* UsmapFilePath)

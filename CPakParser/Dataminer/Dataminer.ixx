@@ -79,6 +79,9 @@ public:
 	void MountAllPakFiles();
 	bool InitializeAndMount();
 	bool SubmitKey(const char* AesKeyString, const char* GuidString = nullptr);
+	// Receives the full path of every file as its archive mounts, one call at a time. A file in several archives is reported
+	// for each. Set it before mounting, and do not call the Dataminer from it. No Unreal equivalent.
+	void SetFileCallback(std::function<void(const std::string&)> Callback);
 	bool LoadTypeMappings(std::string UsmapFilePath);
 	std::future<bool> LoadTypeMappingsAsync(std::string UsmapFilePath);
 

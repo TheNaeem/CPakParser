@@ -3,6 +3,7 @@ module;
 #include "../Defines.h"
 #include "GameFileManagerConfig.h"
 #include "parallel_hashmap/phmap.h"
+#include <functional>
 
 // CPakParser module ownership. No Unreal equivalent.
 export module CPakParser.Core.GlobalContext:GameFileManager;
@@ -59,6 +60,14 @@ public:
 	// Archives add a directory's files through one lookup, because hashing the path again for each file dominates mounting.
 	FPakDirectory& AddDirectory(std::string& Directory);
 	static void AddFile(FPakDirectory& Directory, std::string& FileName, FFileEntryInfo EntryInfo);
+	// CPakParser passes on each full path while mounting, since the library only keeps hashes. No Unreal equivalent.
+	void ReportFile(const std::string& Directory, const std::string& FileName) const
+	{
+		if (FileCallback)
+			FileCallback(Directory + FileName);
+	}
+
+	std::function<void(const std::string&)> FileCallback;
 
 private:
 

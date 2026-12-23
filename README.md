@@ -83,6 +83,17 @@ if (skin != null && skin.TryGetProperty("DataList"u8, out var dataList)) // "...
 - `Get<T>` reads numbers, bools, enums, strings, `UObject` and arrays of those. `TryGet` returns false for a property the package did not save, and `IsZero` tells a saved zero from a class default.
 - To read a native struct, declare it with the same layout and call `Get<MyStruct>`. The size is checked, but the field order and types are up to you. Match the struct in this repository, not Unreal's. Structs that hold strings or containers throw, and `GetNativeStruct` returns the raw pointer to any of them.
 
+## Listing every file
+
+The file index only keeps hashes of the names, so collect names while mounting. `SetFileCallback` receives the full path of every file, including those unlocked by a later `SubmitKey`. A file in several archives is reported for each, and the paths work with `LoadPackage`.
+
+```csharp
+var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+core.SetFileCallback(path => files.Add(path)); // Before InitializeAndMount
+```
+
+Files in `.uondemandtoc` archives and in archives without a key are not reported.
+
 ## Reading from a BuildPatch manifest
 
 Pass the binary manifest as a `std::vector<uint8_t>` or `std::span<const uint8_t>`. You can list files without downloading any chunks. Mount individual archives by their manifest path or a unique filename.

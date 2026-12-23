@@ -364,6 +364,7 @@ bool FPakFile::LoadFlatDirectoryIndex(std::vector<uint8_t>& Data, FGameFileManag
 			Info.SetOwningFile(this);
 			std::string Name(FileNames + FileNameOffsets[File], FileNameOffsets[File + 1] - FileNameOffsets[File]);
 			GameFiles.AddFile(Directory, Name, Info);
+			GameFiles.ReportFile(Paths[Dir], Name); // No Unreal equivalent
 		}
 	}
 	return true;

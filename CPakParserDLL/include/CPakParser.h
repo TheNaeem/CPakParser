@@ -89,6 +89,9 @@ typedef struct CPakLoaded
 	const CPakObject* Object;
 } CPakLoaded;
 
+// Path is only valid during the call.
+typedef void (*CPakFileCallback)(void* Context, const char* Path, size_t Length);
+
 /* ERRORS */
 
 // The last error on this thread. Valid until the next failing call on this thread.
@@ -106,6 +109,10 @@ CPAKPARSERDLL_API void dataminer_destroy(CPakDataminer* This);
 
 CPAKPARSERDLL_API bool dataminer_initialize(CPakDataminer* This); // Also mounts every archive
 CPAKPARSERDLL_API bool dataminer_submit_key(CPakDataminer* This, const char* AesKey, const char* Guid); // Guid can be null
+// Receives the full path of every file as its archive mounts, from dataminer_initialize or dataminer_submit_key. Set it before
+// mounting. Calls come one at a time, and a file in several archives is reported for each. The callback must not call back
+// into this Dataminer or let an exception escape. A null Callback removes it.
+CPAKPARSERDLL_API bool dataminer_set_file_callback(CPakDataminer* This, CPakFileCallback Callback, void* Context);
 CPAKPARSERDLL_API bool dataminer_load_type_mappings(CPakDataminer* This, const char* UsmapFilePath);
 CPAKPARSERDLL_API void dataminer_set_version_ue4(CPakDataminer* This, int Version);
 CPAKPARSERDLL_API void dataminer_set_version_ue5(CPakDataminer* This, int Version);

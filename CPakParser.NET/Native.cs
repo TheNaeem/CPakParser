@@ -30,6 +30,7 @@ internal static unsafe partial class Native
     [LibraryImport(Dll)] internal static partial void dataminer_destroy(nint miner);
     [LibraryImport(Dll)] [return: MarshalAs(UnmanagedType.U1)] internal static partial bool dataminer_initialize(nint miner);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] [return: MarshalAs(UnmanagedType.U1)] internal static partial bool dataminer_submit_key(nint miner, string key, string? guid);
+    [LibraryImport(Dll)] [return: MarshalAs(UnmanagedType.U1)] internal static partial bool dataminer_set_file_callback(nint miner, nint callback, nint context);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] [return: MarshalAs(UnmanagedType.U1)] internal static partial bool dataminer_load_type_mappings(nint miner, string path);
     [LibraryImport(Dll)] internal static partial void dataminer_set_version_ue4(nint miner, int version);
     [LibraryImport(Dll)] internal static partial void dataminer_set_version_ue5(nint miner, int version);
@@ -101,6 +102,8 @@ internal static unsafe partial class Native
         public nint Handle;
         public nint Object;
     }
+
+    internal delegate void FileCallback(nint context, byte* path, nuint length);
 
     internal static string ToString(byte* data, nuint length) => new((sbyte*)data, 0, (int)length, System.Text.Encoding.UTF8);
 

@@ -301,6 +301,7 @@ void FIoStoreReader::MountDirectoryIndex(FGameFileManager& GameFiles)
 			FFileEntryInfo Info(FileEntry.UserData);
 			Info.SetOwningFile(TocPtr.get());
 			GameFiles.AddFile(Files, DirectoryIndex.StringTable[FileEntry.Name], Info);
+			GameFiles.ReportFile(Path, DirectoryIndex.StringTable[FileEntry.Name]); // No Unreal equivalent
 		}
 	}
 	DirectoryIndex = {};

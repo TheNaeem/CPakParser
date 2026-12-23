@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -12,6 +13,8 @@ namespace CPakParser;
 public sealed unsafe class Dataminer : IDisposable
 {
     private readonly NativeHandle _handle;
+    private Native.FileCallback? _fileCallback; // Keeps the native function pointer valid
+    private Exception? _fileCallbackError;
 
     public Dataminer(string paksDirectory) : this(Native.dataminer_construct(paksDirectory))
     {
@@ -63,7 +66,42 @@ public sealed unsafe class Dataminer : IDisposable
     {
         var accepted = Native.dataminer_submit_key(_handle.Pointer, aesKey, guid);
         GC.KeepAlive(this);
+        ThrowFileCallbackError();
         return accepted;
+    }
+
+    /// <summary>
+    /// Receives the full path of every file as its archive mounts, from InitializeAndMount or SubmitKey. Set it before mounting.
+    /// Calls come one at a time, and a file in several archives is reported for each. Do not use this Dataminer inside it. If it
+    /// throws, it is not called again during that mount, and the mounting call throws the exception when it ends. Null removes it.
+    /// </summary>
+    public void SetFileCallback(Action<string>? callback)
+    {
+        Native.FileCallback? native = callback == null ? null : (_, path, length) =>
+        {
+            if (_fileCallbackError != null)
+                return;
+            try
+            {
+                callback(Native.ToString(path, length));
+            }
+            catch (Exception error) // It cannot cross into native code
+            {
+                _fileCallbackError = error;
+            }
+        };
+        var set = Native.dataminer_set_file_callback(_handle.Pointer, native == null ? 0 : Marshal.GetFunctionPointerForDelegate(native), 0);
+        GC.KeepAlive(native);
+        GC.KeepAlive(this);
+        if (!set)
+            throw Native.LastError();
+        _fileCallback = native;
+    }
+
+    private void ThrowFileCallbackError()
+    {
+        if (Interlocked.Exchange(ref _fileCallbackError, null) is { } error)
+            ExceptionDispatchInfo.Throw(error);
     }
 
     public bool LoadTypeMappings(string usmapPath)
@@ -80,6 +118,7 @@ public sealed unsafe class Dataminer : IDisposable
     {
         var mounted = Native.dataminer_initialize(_handle.Pointer);
         GC.KeepAlive(this);
+        ThrowFileCallbackError();
         return mounted;
     }
 

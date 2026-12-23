@@ -175,6 +175,7 @@ void FGameFileManager::SerializePakIndexes(FArchive& Ar, std::string& MountPoint
 			Ar << Name << Entry;
 
 			Entry.SetOwningFile(AssociatedPak.get());
+			ReportFile(DirectoryName, Name); // No Unreal equivalent
 
 #if HASH_DIRECTORY_INDEX
 			DirIdx.insert_or_assign(QUICK_STR_HASH(Name), Entry);
